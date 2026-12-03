@@ -1,22 +1,18 @@
-const fs = require('fs');
-const path = require('path');
+const dbStore = require('./db-store.cjs');
 
-const dbPath = process.env.DB_PATH || (fs.existsSync(path.join(__dirname, 'db.json')) ? path.join(__dirname, 'db.json') : path.join(__dirname, '..', 'db.json'));
-
-// Helpers to read and safely write db.json
-const getDb = () => {
+// Helpers to read and safely write database (PostgreSQL when DATABASE_URL is set, otherwise db.json)
+const getDb = async () => {
     try {
-        return JSON.parse(fs.readFileSync(dbPath, 'utf8'));
+        return await dbStore.getAllCollections();
     } catch (err) {
         console.error('[DATABASE READ ERROR]', err);
         return {};
     }
 };
 
-const saveDb = (data) => {
+const saveDb = async (data) => {
     try {
-        fs.writeFileSync(dbPath, JSON.stringify(data, null, 2), 'utf8');
-        return true;
+        return await dbStore.saveAllCollections(data);
     } catch (err) {
         console.error('[DATABASE WRITE ERROR]', err);
         return false;
@@ -75,7 +71,7 @@ module.exports = async (req, res, next) => {
     if ((req.url === '/users' || req.url.startsWith('/users?')) && req.method === 'POST') {
         try {
             const body = await getRequestBody(req);
-            const db = getDb();
+            const db = await getDb();
             const cleanId = String(body.id || body.studentId || '').trim();
             const targetDept = String(body.department || body.details?.department || 'General').trim();
 
@@ -130,7 +126,7 @@ module.exports = async (req, res, next) => {
             const body = await getRequestBody(req);
             const { userId, examId } = body;
 
-            const db = getDb();
+            const db = await getDb();
             const user = (db.users || []).find(u => u.id === userId);
             const exam = (db.exams || []).find(e => String(e.id) === String(examId));
 
@@ -186,7 +182,7 @@ module.exports = async (req, res, next) => {
                     // Time has expired while away -> Mark expired
                     activeAttempt.status = 'time_expired';
                     activeAttempt.submitted_at = new Date().toISOString();
-                    saveDb(db);
+                    await saveDb(db);
                 } else {
                     // Resume active attempt
                     console.log(`[ASSESSMENT] Resuming active attempt ${activeAttempt.id} for user ${userId}. Remaining: ${remainingSeconds}s`);
@@ -250,7 +246,7 @@ module.exports = async (req, res, next) => {
                 timestamp: startedAt.toISOString()
             });
 
-            saveDb(db);
+            await saveDb(db);
 
             console.log(`[ASSESSMENT] Created attempt ${newAttempt.id} for user ${userId}. Duration: ${durationMinutes}m`);
 
@@ -276,7 +272,7 @@ module.exports = async (req, res, next) => {
             const body = await getRequestBody(req);
             const { userId, attemptId, questionId, selectedOption } = body;
 
-            const db = getDb();
+            const db = await getDb();
             const attempt = (db.assessment_attempts || []).find(a => a.id === attemptId);
 
             if (!attempt) {
@@ -293,7 +289,7 @@ module.exports = async (req, res, next) => {
             attempt.answers[questionId] = selectedOption;
             attempt.lastSavedAt = new Date().toISOString();
 
-            saveDb(db);
+            await saveDb(db);
             return res.jsonp({ success: true, savedAnswersCount: Object.keys(attempt.answers).length });
         } catch (err) {
             console.error('[SAVE ANSWER ERROR]', err);
@@ -309,7 +305,7 @@ module.exports = async (req, res, next) => {
             const body = await getRequestBody(req);
             const { userId, attemptId, examId, violationType, details } = body;
 
-            const db = getDb();
+            const db = await getDb();
             const attempt = (db.assessment_attempts || []).find(a => a.id === attemptId);
 
             if (!attempt || attempt.userId !== userId) {
@@ -338,7 +334,7 @@ module.exports = async (req, res, next) => {
                 attempt.submitted_at = new Date().toISOString();
             }
 
-            saveDb(db);
+            await saveDb(db);
 
             console.warn(`[SECURITY VIOLATION] User ${userId} on Attempt ${attemptId}: ${violationType} (${attempt.violationsCount}/${maxViolations})`);
 
@@ -363,7 +359,7 @@ module.exports = async (req, res, next) => {
             const body = await getRequestBody(req);
             const { userId, attemptId, answers = {}, submissionType = 'manual' } = body;
 
-            const db = getDb();
+            const db = await getDb();
             const attempt = (db.assessment_attempts || []).find(a => a.id === attemptId);
 
             if (!attempt) {
@@ -487,7 +483,7 @@ module.exports = async (req, res, next) => {
                 timestamp: submittedAt
             });
 
-            saveDb(db);
+            await saveDb(db);
 
             console.log(`[ASSESSMENT SUBMITTED] User: ${userId} | Exam: ${exam.title} | Score: ${scorePercentage}% | Reason: ${finalSubmissionType}`);
 
