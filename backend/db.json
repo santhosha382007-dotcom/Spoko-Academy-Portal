@@ -245,8 +245,35 @@
     }
   ],
   "questions": [],
-  "results": [],
-  "attendance": [],
+  "results": [
+    {
+      "id": 1791351320710,
+      "attemptId": "att_1791351296167_0ql6",
+      "examId": 1775374021135,
+      "examTitle": "Sample",
+      "userId": "12234",
+      "studentName": "Santhosh",
+      "score": 0,
+      "percentage": 0,
+      "totalQuestions": 1,
+      "attemptedQuestions": 1,
+      "correctAnswers": 0,
+      "incorrectAnswers": 1,
+      "unansweredQuestions": 0,
+      "submissionType": "manual",
+      "violationsCount": 0,
+      "submittedAt": "2026-10-07T05:35:20.710Z",
+      "date": "2026-10-07T05:35:20.710Z"
+    }
+  ],
+  "attendance": [
+    {
+      "id": "2026-10-07",
+      "records": {
+        "12234": "Present"
+      }
+    }
+  ],
   "schedules": [],
   "requests": [],
   "announcements": [
@@ -260,10 +287,260 @@
       "createdAt": "2026-04-10T09:02:43.169Z"
     }
   ],
-  "sessions": [],
-  "security_logs": [],
-  "assessment_attempts": [],
-  "attendance_records": [],
+  "sessions": [
+    {
+      "id": "sess_1791025040673",
+      "userId": "admin",
+      "userRole": "admin",
+      "userName": "Administrator",
+      "token": "spoko_tok_xrcl1rflcw8musa2dy9",
+      "deviceId": "DEV-ZTNWKDY-MUSA2DY9",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "ip": "127.0.0.1",
+      "createdAt": "2026-10-03T10:57:20.676Z",
+      "lastActiveAt": "2026-10-03T10:57:20.677Z",
+      "status": "active"
+    }
+  ],
+  "security_logs": [
+    {
+      "userId": "admin",
+      "eventType": "LOGIN_SUCCESS",
+      "status": "ALLOWED",
+      "details": "User successfully authenticated with role: admin",
+      "deviceId": "DEV-ZTNWKDY-MUSA2DY9",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-03T10:57:21.805Z",
+      "id": 1
+    },
+    {
+      "userId": "admin",
+      "eventType": "GEOFENCE_BRANCH_DELETED",
+      "status": "SUCCESS",
+      "details": "Admin deleted campus branch Spoko Academy - Tech Park Branch",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-03T10:58:07.163Z",
+      "id": 2
+    },
+    {
+      "userId": "admin",
+      "eventType": "LOGIN_SUCCESS",
+      "status": "ALLOWED",
+      "details": "User successfully authenticated as ADMIN",
+      "deviceId": "DEV-I7ABYKA-MUVH1OYE",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:36:04.733Z",
+      "id": 3
+    },
+    {
+      "userId": "admin",
+      "eventType": "LOGOUT",
+      "status": "SUCCESS",
+      "details": "User logged out securely",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:38:13.573Z",
+      "id": 4
+    },
+    {
+      "userId": "12234",
+      "eventType": "LOGIN_SUCCESS",
+      "status": "ALLOWED",
+      "details": "User successfully authenticated as STUDENT",
+      "deviceId": "DEV-I7ABYKA-MUVH1OYE",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:38:30.596Z",
+      "id": 5
+    },
+    {
+      "userId": "12234",
+      "eventType": "ATTENDANCE_PUNCH_REJECTED",
+      "status": "REJECTED",
+      "details": "Attendance rejected out of bounds at Spoko Academy - Main Campus: 12161m away (Allowed: 500m)",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:39:40.501Z",
+      "id": 6
+    },
+    {
+      "userId": "12234",
+      "eventType": "LOGOUT",
+      "status": "SUCCESS",
+      "details": "User logged out securely",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:40:42.167Z",
+      "id": 7
+    },
+    {
+      "userId": "admin",
+      "eventType": "LOGIN_SUCCESS",
+      "status": "ALLOWED",
+      "details": "User successfully authenticated as ADMIN",
+      "deviceId": "DEV-I7ABYKA-MUVH1OYE",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:40:52.050Z",
+      "id": 8
+    },
+    {
+      "userId": "admin",
+      "eventType": "GEOFENCE_SETTINGS_UPDATED",
+      "status": "SUCCESS",
+      "details": "Admin updated campus Spoko Academy - Main Campus (branch-main) to 9.4436753, 77.7972931 with radius 100m",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:43:22.899Z",
+      "id": 9
+    },
+    {
+      "userId": "admin",
+      "eventType": "GEOFENCE_SETTINGS_UPDATED",
+      "status": "SUCCESS",
+      "details": "Admin updated campus Spoko Academy - Small Safire (branch-city) to 11.3505, 77.725 with radius 350m",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:46:32.060Z",
+      "id": 10
+    },
+    {
+      "userId": "admin",
+      "eventType": "LOGOUT",
+      "status": "SUCCESS",
+      "details": "User logged out securely",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:46:40.125Z",
+      "id": 11
+    },
+    {
+      "userId": "12234",
+      "eventType": "LOGIN_SUCCESS",
+      "status": "ALLOWED",
+      "details": "User successfully authenticated as STUDENT",
+      "deviceId": "DEV-I7ABYKA-MUVH1OYE",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:47:00.378Z",
+      "id": 12
+    },
+    {
+      "userId": "12234",
+      "eventType": "LOGOUT",
+      "status": "SUCCESS",
+      "details": "User logged out securely",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-05T16:47:53.123Z",
+      "id": 13
+    },
+    {
+      "userId": "12234",
+      "eventType": "LOGIN_SUCCESS",
+      "status": "ALLOWED",
+      "details": "User successfully authenticated as STUDENT",
+      "deviceId": "DEV-I7ABYKA-MUVH1OYE",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-06T17:12:33.887Z",
+      "id": 14
+    },
+    {
+      "id": 1791351296167,
+      "userId": "12234",
+      "assessmentId": 1775374021135,
+      "attemptId": "att_1791351296167_0ql6",
+      "eventType": "ASSESSMENT_STARTED",
+      "status": "IN_PROGRESS",
+      "details": "Started assessment: \"Sample\" in secure proctor mode",
+      "timestamp": "2026-10-07T05:34:56.167Z"
+    },
+    {
+      "id": 1791351320711,
+      "userId": "12234",
+      "assessmentId": 1775374021135,
+      "attemptId": "att_1791351296167_0ql6",
+      "eventType": "ASSESSMENT_SUBMITTED",
+      "status": "SUCCESS",
+      "details": "Assessment submitted (manual). Server-computed score: 0% (0/1 correct)",
+      "timestamp": "2026-10-07T05:35:20.710Z"
+    },
+    {
+      "userId": "12234",
+      "eventType": "LOGOUT",
+      "status": "SUCCESS",
+      "details": "User logged out securely",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-07T05:35:40.263Z",
+      "id": 1791351320712
+    },
+    {
+      "userId": "admin",
+      "eventType": "LOGIN_SUCCESS",
+      "status": "ALLOWED",
+      "details": "User successfully authenticated as ADMIN",
+      "deviceId": "DEV-I7ABYKA-MUVH1OYE",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-07T05:35:47.627Z",
+      "id": 1791351320713
+    },
+    {
+      "userId": "admin",
+      "eventType": "LOGOUT",
+      "status": "SUCCESS",
+      "details": "User logged out securely",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "timestamp": "2026-10-07T09:14:32.937Z",
+      "id": 1791351320714
+    }
+  ],
+  "assessment_attempts": [
+    {
+      "id": "att_1791351296167_0ql6",
+      "userId": "12234",
+      "userName": "Santhosh",
+      "examId": 1775374021135,
+      "examTitle": "Sample",
+      "totalQuestions": 1,
+      "started_at": "2026-10-07T05:34:56.167Z",
+      "expected_end_at": "2026-10-07T06:34:56.167Z",
+      "status": "completed",
+      "violationsCount": 0,
+      "max_security_violations": 3,
+      "answers": {
+        "1775374013459": 0
+      },
+      "lastSavedAt": "2026-10-07T05:35:09.541Z",
+      "submitted_at": "2026-10-07T05:35:20.710Z",
+      "score": 0
+    }
+  ],
+  "attendance_records": [
+    {
+      "userId": "12234",
+      "userName": "Santhosh",
+      "branchId": "branch-main",
+      "branchName": "Spoko Academy - Main Campus",
+      "date": "2026-10-05",
+      "time": "22:09:40",
+      "latitude": 11.359831971275849,
+      "longitude": 77.82708167486047,
+      "distanceMeters": 12161,
+      "allowedRadiusMeters": 500,
+      "status": "Rejected",
+      "verificationResult": "OUT_OF_BOUNDS",
+      "deviceInfo": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "createdAt": "2026-10-05T16:39:40.454Z",
+      "id": 1
+    },
+    {
+      "userId": "12234",
+      "userName": "Santhosh",
+      "branchId": "branch-main",
+      "branchName": "Spoko Academy - Main Campus",
+      "date": "2026-10-05",
+      "time": "22:17:09",
+      "latitude": 11.359831971275849,
+      "longitude": 77.82708167486047,
+      "distanceMeters": 213092,
+      "allowedRadiusMeters": 100,
+      "status": "Rejected",
+      "verificationResult": "OUT_OF_BOUNDS",
+      "deviceInfo": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+      "createdAt": "2026-10-05T16:47:09.821Z",
+      "id": 2
+    }
+  ],
   "location_settings": [
     {
       "id": "branch-main",
@@ -332,6 +609,53 @@
   ],
   "leave_requests": [],
   "leave_balances": [],
-  "audit_logs": [],
+  "audit_logs": [
+    {
+      "id": 1791218266879,
+      "timestamp": "2026-10-05T16:37:46.338Z",
+      "eventType": "STUDENT_CREATED",
+      "performedBy": "Administrator",
+      "userId": "12234",
+      "studentName": "Santhosh",
+      "details": "Admin created student Santhosh (12234). Temporary password hashed, first-login change enforced."
+    },
+    {
+      "id": 1791218354564,
+      "timestamp": "2026-10-05T16:39:14.137Z",
+      "eventType": "FIRST_LOGIN_PASSWORD_CHANGE",
+      "userId": "12234",
+      "userName": "Santhosh",
+      "role": "student",
+      "details": "Student completed mandatory initial password change on first login."
+    },
+    {
+      "id": 1791351410999,
+      "timestamp": "2026-10-07T05:36:50.492Z",
+      "eventType": "DEPARTMENT_UPDATED",
+      "performedBy": "Administrator",
+      "details": "Updated department \"Department 4\" to \"TNPSC\""
+    },
+    {
+      "id": 1791351421557,
+      "timestamp": "2026-10-07T05:37:00.769Z",
+      "eventType": "DEPARTMENT_UPDATED",
+      "performedBy": "Administrator",
+      "details": "Updated department \"Department 4\" to \"TNPSC\""
+    },
+    {
+      "id": 1791351432252,
+      "timestamp": "2026-10-07T05:37:12.026Z",
+      "eventType": "DEPARTMENT_UPDATED",
+      "performedBy": "Administrator",
+      "details": "Updated department \"Department 5\" to \"TNUSRB\""
+    },
+    {
+      "id": 1791351493243,
+      "timestamp": "2026-10-07T05:38:12.374Z",
+      "eventType": "ATTENDANCE_CORRECTION",
+      "performedBy": "Administrator",
+      "details": "Admin updated attendance records for date 2026-10-07. Total students marked: 1."
+    }
+  ],
   "question_import_batches": []
 }

@@ -105,8 +105,8 @@ function createWindow(port) {
         webPreferences: {
             preload: path.join(__dirname, 'preload.cjs'),
             nodeIntegration: false,
-            contextIsolation: true,
-            webSecurity: false
+            contextIsolation: false,
+            webSecurity: true
         }
     });
 

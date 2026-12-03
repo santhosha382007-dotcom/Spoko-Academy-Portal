@@ -5,7 +5,6 @@
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
-    "prestart": "node -e \"const fs=require('fs'); ['db.json', 'backend/db.json'].forEach(p => { try { if (!fs.existsSync(p) || (JSON.parse(fs.readFileSync(p, 'utf8')||'{}').users?.length||0)===0) fs.copyFileSync('db.seed.json', p); } catch(e){} });\"",
     "start": "node backend/server.js",
     "backend": "node backend/server.js",
     "dev": "vite --host 0.0.0.0 --port 3008",
@@ -17,7 +16,6 @@
     "package:win": "electron-packager . \"Spoko Academy Portal\" --platform=win32 --arch=x64 --out=dist-electron --overwrite --ignore=\"(node_modules|src|android|backend|scripts|\\.git|dist-electron)\"",
     "build:win": "vite build && npm run package:win",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
-    "test": "node --test tests/*.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

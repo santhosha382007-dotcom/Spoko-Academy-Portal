@@ -36,10 +36,8 @@ const Login = () => {
         setErrorMessage('Account is restricted or disabled. Please contact the administrator.');
       } else if (err === 'UnauthorizedDevice') {
         setErrorMessage('Security Violation: Unauthorized device. Access rejected.');
-      } else if (err === 'NetworkError' || String(err?.message || err).toLowerCase().includes('fetch') || String(err?.message || err).toLowerCase().includes('network') || String(err?.message || err).toLowerCase().includes('abort')) {
-        setErrorMessage('Cloud Connection Issue: Unable to reach the Spoko Academy Cloud Service. The cloud server may be waking up from sleep mode. Please wait a few moments and try signing in again.');
       } else {
-        setErrorMessage(typeof err === 'string' ? err : 'Authentication error. Please verify your connection.');
+        setErrorMessage('Authentication error. Please verify your connection.');
       }
     } finally {
       setIsLoading(false);
@@ -49,13 +47,25 @@ const Login = () => {
   const handleForgotPassword = async (e) => {
     e.preventDefault();
     try {
-      await api.forgotPassword(resetPhone);
-      alert('Password reset request submitted. If an account matches, the Academy Administrator will reset your credentials with a temporary password.');
-      setShowForgotPass(false);
-      setResetPhone('');
+      const usersDb = await api.getUsers();
+      const targetUser = usersDb.find(u => u.phone === resetPhone || u.id === resetPhone);
+
+      if (targetUser) {
+        await api.createAuditLog({
+          eventType: 'PASSWORD_RESET_REQUESTED',
+          userId: targetUser.id,
+          userName: targetUser.name,
+          details: `Student ${targetUser.name} requested password reset from Administrator.`
+        });
+        alert(`Password reset request sent to the Administrator. The Administrator will reset your credentials with a temporary password.`);
+        setShowForgotPass(false);
+        setResetPhone('');
+      } else {
+        alert('No registered account found with this Phone Number or Student ID.');
+      }
     } catch (e) {
       console.error(e);
-      alert('Server connection failed. Please check your internet connection.');
+      alert('Server connection failed.');
     }
   };
 
