@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, BookOpen, CheckCircle, Calendar, Shield, Clock, Award, AlertCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
+import { isAdminRole } from '../../utils/security';
 
 const ExamHub = () => {
     const { user } = useAuth();
@@ -39,13 +40,41 @@ const ExamHub = () => {
 
     const userDept = user?.department || user?.details?.department || 'General';
     const myDepts = (user?.departments && user.departments.length > 0) ? user.departments : [userDept];
+    const studentBatch = String(user?.batch || user?.details?.batch || '').toLowerCase().trim();
+    const isAdminUser = isAdminRole(user?.role);
 
-    // Show exams relevant to student or generic (supports students in up to 2 departments)
+    const normalizeBatch = (b) => {
+        const val = String(b || '').toLowerCase().trim();
+        if (!val || val === 'all') return 'all';
+        if (val === 'batch a' || val === 'a' || val.endsWith('-a') || val.endsWith(' a')) return 'batch a';
+        if (val === 'batch b' || val === 'b' || val.endsWith('-b') || val.endsWith(' b')) return 'batch b';
+        return val;
+    };
+
+    // Show exams relevant to student's department(s) & batch (supports multi-department exams and Batch A / Batch B)
     const assignedExams = exams.filter(exam => {
-        if (!exam.department || exam.department === 'Generic' || exam.department === 'All') return true;
-        if (myDepts.some(d => String(d).toLowerCase().trim() === String(exam.department).toLowerCase().trim())) return true;
-        if (user?.role === 'admin') return true;
-        return false;
+        if (isAdminUser) return true;
+
+        // 1. Department match (supports exam.departments array or comma-separated exam.department)
+        const examDepts = Array.isArray(exam.departments) && exam.departments.length > 0
+            ? exam.departments.map(d => String(d).toLowerCase().trim())
+            : String(exam.department || 'Generic').split(',').map(d => d.toLowerCase().trim()).filter(Boolean);
+
+        const isDeptMatch = examDepts.length === 0 ||
+            examDepts.includes('generic') ||
+            examDepts.includes('all') ||
+            myDepts.some(md => examDepts.includes(String(md).toLowerCase().trim()));
+
+        if (!isDeptMatch) return false;
+
+        // 2. Batch match (All / Batch A / Batch B)
+        const examBatch = normalizeBatch(exam.batch || 'All');
+        if (examBatch && examBatch !== 'all') {
+            if (!studentBatch) return false;
+            return normalizeBatch(studentBatch) === examBatch;
+        }
+
+        return true;
     });
 
     const filteredExams = activeTab === 'All'
@@ -111,7 +140,7 @@ const ExamHub = () => {
                         const activeAttempt = examAttempts.find(a => a.status === 'in_progress');
                         const completedAttempts = examAttempts.filter(a => a.status === 'completed' || a.status === 'violation_terminated' || a.status === 'time_expired');
                         const maxAttempts = exam.max_attempts || 3;
-                        const isExhausted = completedAttempts.length >= maxAttempts && !activeAttempt && user?.role !== 'admin';
+                        const isExhausted = completedAttempts.length >= maxAttempts && !activeAttempt && !isAdminUser;
                         const examResult = results.find(r => String(r.examId) === String(exam.id));
 
                         return (
@@ -134,7 +163,8 @@ const ExamHub = () => {
                                         {exam.category || 'Mock Test'}
                                     </span>
                                     <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                                        {exam.department} Department
+                                        {Array.isArray(exam.departments) && exam.departments.length > 0 ? exam.departments.join(', ') : exam.department}
+                                        {exam.batch && exam.batch !== 'All' ? ` • ${exam.batch}` : ''}
                                     </span>
                                 </div>
 

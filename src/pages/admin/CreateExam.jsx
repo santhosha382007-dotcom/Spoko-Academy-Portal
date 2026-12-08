@@ -14,6 +14,8 @@ const CreateExam = () => {
         title: '',
         duration: 60,
         department: 'Generic',
+        departments: ['Generic'],
+        batch: 'All',
         category: 'Assessment',
         max_attempts: 3,
         max_security_violations: 3,
@@ -187,9 +189,16 @@ const CreateExam = () => {
     const handleSave = async () => {
         if (!confirm('Are you sure you want to publish this exam? This will make it visible to students.')) return;
 
+        const selectedDepts = Array.isArray(examData.departments) && examData.departments.length > 0
+            ? examData.departments
+            : [examData.department || 'Generic'];
+
         const newExam = {
             id: Date.now(),
             ...examData,
+            departments: selectedDepts,
+            department: selectedDepts.join(', '),
+            batch: examData.batch || 'All',
             status: 'Active',
             createdAt: new Date().toISOString()
         };
@@ -199,7 +208,7 @@ const CreateExam = () => {
             await api.createAuditLog({
                 eventType: 'EXAM_CREATED',
                 performedBy: 'Administrator',
-                details: `Admin created assessment "${newExam.title}" (${newExam.questions.length} questions) for department: ${newExam.department}.`
+                details: `Admin created assessment "${newExam.title}" (${newExam.questions.length} questions) for department(s): ${newExam.department} | Batch: ${newExam.batch}.`
             });
             alert('Exam Created Successfully!');
             navigate('/');
@@ -240,17 +249,83 @@ const CreateExam = () => {
                             </select>
                         </div>
                         <div className="form-group">
-                            <label>Target Audience (Department)</label>
+                            <label>Target Audience (Select Multiple Departments)</label>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', padding: '0.75rem', borderRadius: '10px', border: '1px solid var(--color-border)', background: '#f8fafc' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setExamData({ ...examData, departments: ['Generic'], department: 'Generic' })}
+                                    style={{
+                                        padding: '0.45rem 0.9rem',
+                                        borderRadius: '99px',
+                                        border: (examData.departments || []).includes('Generic') ? '1.5px solid #4f46e5' : '1.5px solid #cbd5e1',
+                                        background: (examData.departments || []).includes('Generic') ? '#4f46e5' : '#fff',
+                                        color: (examData.departments || []).includes('Generic') ? '#fff' : '#334155',
+                                        fontWeight: 700,
+                                        fontSize: '0.82rem',
+                                        cursor: 'pointer',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px'
+                                    }}
+                                >
+                                    {(examData.departments || []).includes('Generic') && <Check size={14} />}
+                                    Generic / All
+                                </button>
+                                {departments.map(d => {
+                                    const isSelected = (examData.departments || []).includes(d.name);
+                                    return (
+                                        <button
+                                            key={d.id}
+                                            type="button"
+                                            onClick={() => {
+                                                const current = (examData.departments || []).filter(x => x !== 'Generic');
+                                                const next = isSelected
+                                                    ? current.filter(x => x !== d.name)
+                                                    : [...current, d.name];
+                                                const finalDepts = next.length > 0 ? next : ['Generic'];
+                                                setExamData({
+                                                    ...examData,
+                                                    departments: finalDepts,
+                                                    department: finalDepts.join(', ')
+                                                });
+                                            }}
+                                            style={{
+                                                padding: '0.45rem 0.9rem',
+                                                borderRadius: '99px',
+                                                border: isSelected ? '1.5px solid #7c3aed' : '1.5px solid #cbd5e1',
+                                                background: isSelected ? '#7c3aed' : '#fff',
+                                                color: isSelected ? '#fff' : '#334155',
+                                                fontWeight: 700,
+                                                fontSize: '0.82rem',
+                                                cursor: 'pointer',
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '5px'
+                                            }}
+                                        >
+                                            {isSelected && <Check size={14} />}
+                                            {d.name}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <small style={{ color: '#64748b', display: 'block', marginTop: '0.35rem' }}>
+                                Publishing to: <strong>{(examData.departments || ['Generic']).join(', ')}</strong>
+                            </small>
+                        </div>
+
+                        <div className="form-group">
+                            <label>Exam Batch (Batch A / Batch B)</label>
                             <select
                                 className="input-field"
-                                value={examData.department}
-                                onChange={(e) => setExamData({ ...examData, department: e.target.value })}
+                                value={examData.batch || 'All'}
+                                onChange={(e) => setExamData({ ...examData, batch: e.target.value })}
                             >
-                                <option value="Generic">Generic / All</option>
-                                {departments.map(d => (
-                                    <option key={d.id} value={d.name}>{d.name}</option>
-                                ))}
+                                <option value="All">All Batches (Batch A & Batch B)</option>
+                                <option value="Batch A">Batch A</option>
+                                <option value="Batch B">Batch B</option>
                             </select>
+                            <small style={{ color: '#64748b' }}>Separate a department into Batch A and Batch B exam-taking teams based on student profile batch</small>
                         </div>
                         <div className="form-group">
                             <label>Exam Title *</label>

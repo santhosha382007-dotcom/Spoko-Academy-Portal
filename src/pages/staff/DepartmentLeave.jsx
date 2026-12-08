@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, CalendarCheck, Check, X, Search, Filter, Clock, CheckCircle2, XCircle, AlertCircle, Loader, ShieldCheck, User } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { getStaffDepartments } from '../../utils/security';
 
 const DepartmentLeave = () => {
     const { user: currentUser } = useAuth();
-    const departmentName = currentUser?.department || currentUser?.details?.department || 'General';
+    const staffDepts = getStaffDepartments(currentUser);
+    const departmentName = staffDepts.length > 0 ? staffDepts.join(', ') : (currentUser?.department || currentUser?.details?.department || 'General');
 
     const [requests, setRequests] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -20,15 +22,16 @@ const DepartmentLeave = () => {
         setIsLoading(true);
         try {
             const allRequests = await api.getLeaveRequests();
-            const deptClean = normalizeDept(departmentName);
+            const allowedDeptsClean = (staffDepts.length > 0 ? staffDepts : [departmentName]).map(normalizeDept);
 
-            // Filter requests strictly to students of this department
+            // Filter requests strictly to students of this staff member's assigned department(s)
             const deptRequests = (allRequests || []).filter(r => {
                 const rDept = normalizeDept(r.department || r.studentDepartment);
-                return rDept === deptClean ||
-                       (deptClean === 'gd' && rDept.includes('gd')) ||
-                       (deptClean.includes('gd') && rDept === 'gd') ||
-                       (rDept && rDept === String(departmentName).toLowerCase().trim());
+                return allowedDeptsClean.some(deptClean =>
+                    rDept === deptClean ||
+                    (deptClean === 'gd' && rDept.includes('gd')) ||
+                    (deptClean.includes('gd') && rDept === 'gd')
+                );
             });
 
             setRequests(deptRequests.reverse());

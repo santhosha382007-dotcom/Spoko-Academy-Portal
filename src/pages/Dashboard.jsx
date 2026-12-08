@@ -8,12 +8,13 @@ import {
 import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { isWindowsPlatform } from '../utils/platform';
+import { isAdminRole, normalizeRole, getStaffDepartments } from '../utils/security';
 
 const AcademyActionHub = ({ user }) => {
-    const rawRole = String(user?.role || '').toLowerCase().trim();
-    const isAdmin = rawRole === 'admin';
-    const isStaff = rawRole === 'staff' || rawRole === 'faculty';
-    const deptDisplay = user?.department || user?.details?.department || 'Department';
+    const rawRole = normalizeRole(user?.role);
+    const isAdmin = isAdminRole(rawRole);
+    const isStaff = rawRole === 'staff';
+    const deptDisplay = isStaff ? (getStaffDepartments(user).join(', ') || 'Department') : (user?.department || user?.details?.department || 'Department');
 
     return (
         <section className="dashboard-hero-section">
@@ -99,18 +100,7 @@ const AcademyActionHub = ({ user }) => {
                             </div>
                             <div className="tile-content">
                                 <h4>Department Students</h4>
-                                <p>Roster of {user?.department || 'your'} students</p>
-                            </div>
-                            <ArrowRight size={18} className="tile-arrow" />
-                        </Link>
-
-                        <Link to="/staff/questions" className="action-tile">
-                            <div className="tile-icon-box bg-violet">
-                                <BookOpen size={24} />
-                            </div>
-                            <div className="tile-content">
-                                <h4>Question Bank</h4>
-                                <p>Manage {user?.department} curated questions</p>
+                                <p>Roster of {deptDisplay} students</p>
                             </div>
                             <ArrowRight size={18} className="tile-arrow" />
                         </Link>
@@ -191,9 +181,9 @@ const AcademyActionHub = ({ user }) => {
 
 const Dashboard = () => {
     const { user, logout } = useAuth();
-    const rawRole = String(user?.role || '').toLowerCase().trim();
-    const isAdmin = rawRole === 'admin';
-    const isStaff = rawRole === 'staff' || rawRole === 'faculty';
+    const rawRole = normalizeRole(user?.role);
+    const isAdmin = isAdminRole(rawRole);
+    const isStaff = rawRole === 'staff';
     const isStudent = !isAdmin && !isStaff;
 
     const [exams, setExams] = useState([]);
@@ -487,7 +477,10 @@ const AdminView = ({ exams, results, users, departments = [], attendance, onDele
     const [announcementForm, setAnnouncementForm] = useState({
         target: 'all',
         message: '',
-        selectedStudent: ''
+        selectedStudent: '',
+        studentDeptFilter: 'All',
+        selectedDepartment: '',
+        selectedTeacher: ''
     });
 
     const handleSendAnnouncement = async (e) => {
@@ -496,19 +489,37 @@ const AdminView = ({ exams, results, users, departments = [], attendance, onDele
 
         setIsSending(true);
         try {
+            const targetId = announcementForm.target === 'selective'
+                ? announcementForm.selectedStudent
+                : announcementForm.target === 'specific_teacher'
+                ? announcementForm.selectedTeacher
+                : null;
+
+            const targetDepartment = announcementForm.target === 'department'
+                ? announcementForm.selectedDepartment
+                : null;
+
             const newAnnouncement = {
                 id: Date.now(),
                 sender: 'Administrator',
                 target: announcementForm.target,
-                targetId: announcementForm.target === 'selective' ? announcementForm.selectedStudent : null,
+                targetId,
+                department: targetDepartment,
                 message: announcementForm.message,
                 timestamp: new Date().toISOString()
             };
 
             await api.createAnnouncement(newAnnouncement);
             setAnnouncements([...announcements, newAnnouncement]);
-            setAnnouncementForm({ target: 'all', message: '', selectedStudent: '' });
-            alert('Official announcement published to student feeds!');
+            setAnnouncementForm({
+                target: 'all',
+                message: '',
+                selectedStudent: '',
+                studentDeptFilter: 'All',
+                selectedDepartment: '',
+                selectedTeacher: ''
+            });
+            alert('Official announcement published!');
         } catch (err) {
             alert('Failed to broadcast announcement. Please verify server connection.');
         } finally {
@@ -589,7 +600,10 @@ const AdminView = ({ exams, results, users, departments = [], attendance, onDele
                                 {[
                                     { id: 'all', label: 'All Members', icon: <Bell size={15} /> },
                                     { id: 'students', label: 'All Students', icon: <Users size={15} /> },
-                                    { id: 'selective', label: 'Specific Student', icon: <UserCheck size={15} /> }
+                                    { id: 'selective', label: 'Specific Student', icon: <UserCheck size={15} /> },
+                                    { id: 'teachers', label: 'All Teachers', icon: <UserCheck size={15} /> },
+                                    { id: 'department', label: 'Specific Department', icon: <Building2 size={15} /> },
+                                    { id: 'specific_teacher', label: 'Specific Teacher', icon: <UserCheck size={15} /> }
                                 ].map(opt => (
                                     <button
                                         key={opt.id}
@@ -604,17 +618,75 @@ const AdminView = ({ exams, results, users, departments = [], attendance, onDele
                             </div>
 
                             {announcementForm.target === 'selective' && (
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '0.75rem', marginBottom: '1rem' }}>
+                                    <div className="form-group" style={{ marginBottom: 0 }}>
+                                        <label>Filter Department</label>
+                                        <select
+                                            className="input-field"
+                                            value={announcementForm.studentDeptFilter || 'All'}
+                                            onChange={(e) => setAnnouncementForm({ ...announcementForm, studentDeptFilter: e.target.value, selectedStudent: '' })}
+                                        >
+                                            <option value="All">All Departments</option>
+                                            {deptList.map(d => (
+                                                <option key={d} value={d}>{d}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div className="form-group" style={{ marginBottom: 0 }}>
+                                        <label>Target Student</label>
+                                        <select
+                                            className="input-field"
+                                            value={announcementForm.selectedStudent}
+                                            onChange={(e) => setAnnouncementForm({ ...announcementForm, selectedStudent: e.target.value })}
+                                            required
+                                        >
+                                            <option value="">Choose a student...</option>
+                                            {users
+                                                .filter(u => u.role === 'student')
+                                                .filter(s => {
+                                                    if (!announcementForm.studentDeptFilter || announcementForm.studentDeptFilter === 'All') return true;
+                                                    const sDept = s.department || s.details?.department || 'General';
+                                                    return sDept.toLowerCase() === announcementForm.studentDeptFilter.toLowerCase();
+                                                })
+                                                .map(s => (
+                                                    <option key={s.id} value={s.id}>{s.name} ({s.department || s.details?.department || 'General'})</option>
+                                                ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            )}
+
+                            {announcementForm.target === 'department' && (
                                 <div className="form-group" style={{ marginBottom: '1rem' }}>
-                                    <label>Target Student</label>
+                                    <label>Target Department</label>
                                     <select
                                         className="input-field"
-                                        value={announcementForm.selectedStudent}
-                                        onChange={(e) => setAnnouncementForm({ ...announcementForm, selectedStudent: e.target.value })}
+                                        value={announcementForm.selectedDepartment}
+                                        onChange={(e) => setAnnouncementForm({ ...announcementForm, selectedDepartment: e.target.value })}
                                         required
                                     >
-                                        <option value="">Choose a student...</option>
-                                        {users.filter(u => u.role === 'student').map(s => (
-                                            <option key={s.id} value={s.id}>{s.name} ({s.department || s.details?.department || 'General'})</option>
+                                        <option value="">Choose a department...</option>
+                                        {deptList.map(d => (
+                                            <option key={d} value={d}>{d}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+
+                            {announcementForm.target === 'specific_teacher' && (
+                                <div className="form-group" style={{ marginBottom: '1rem' }}>
+                                    <label>Target Teacher / Staff</label>
+                                    <select
+                                        className="input-field"
+                                        value={announcementForm.selectedTeacher}
+                                        onChange={(e) => setAnnouncementForm({ ...announcementForm, selectedTeacher: e.target.value })}
+                                        required
+                                    >
+                                        <option value="">Choose a teacher...</option>
+                                        {users.filter(u => u.role === 'staff' || u.role === 'faculty').map(t => (
+                                            <option key={t.id} value={t.id}>
+                                                {t.name} ({getStaffDepartments(t).join(', ') || 'General'})
+                                            </option>
                                         ))}
                                     </select>
                                 </div>
@@ -802,7 +874,8 @@ const StudentView = ({ exams, results, user, announcements, attendance = {} }) =
     const myAnnouncements = announcements.filter(a =>
         a.target === 'all' ||
         a.target === 'students' ||
-        (a.target === 'selective' && a.targetId === user?.id)
+        (a.target === 'selective' && String(a.targetId) === String(user?.id)) ||
+        (a.target === 'department' && myDepts.some(d => String(d).toLowerCase().trim() === String(a.department || '').toLowerCase().trim()))
     );
 
     return (
@@ -959,17 +1032,20 @@ const StudentView = ({ exams, results, user, announcements, attendance = {} }) =
 };
 
 const StaffView = ({ user, users = [], exams = [], results = [], departments = [], announcements = [], attendance = {} }) => {
-    const myDept = user?.department || user?.details?.department || 'General';
-    const deptClean = String(myDept || '').toLowerCase().trim().replace(/s$/, '');
+    const staffDepts = getStaffDepartments(user);
+    const myDept = staffDepts.length > 0 ? staffDepts.join(', ') : (user?.department || user?.details?.department || 'General');
+    const allowedDeptsClean = (staffDepts.length > 0 ? staffDepts : [myDept]).map(d => String(d || '').toLowerCase().trim().replace(/s$/, ''));
+    const deptClean = allowedDeptsClean[0] || '';
     
     const safeUsers = Array.isArray(users) ? users : [];
     const deptStudents = safeUsers.filter(u => {
         if (!u || String(u.role).toLowerCase() !== 'student') return false;
         const studentDept = String(u.department || u.details?.department || '').toLowerCase().trim().replace(/s$/, '');
-        return studentDept === deptClean || 
-               (deptClean === 'gd' && studentDept.includes('gd')) || 
-               (deptClean.includes('gd') && studentDept === 'gd') ||
-               (studentDept && studentDept === String(myDept).toLowerCase().trim());
+        return allowedDeptsClean.some(dc =>
+            studentDept === dc ||
+            (dc === 'gd' && studentDept.includes('gd')) ||
+            (dc.includes('gd') && studentDept === 'gd')
+        );
     });
 
     const [deptQuestionsCount, setDeptQuestionsCount] = useState(0);
@@ -1010,7 +1086,9 @@ const StaffView = ({ user, users = [], exams = [], results = [], departments = [
         a && (
             a.target === 'all' ||
             a.target === 'staff' ||
-            String(a.department || '').toLowerCase() === String(myDept || '').toLowerCase()
+            a.target === 'teachers' ||
+            (a.target === 'specific_teacher' && String(a.targetId) === String(user?.id)) ||
+            (a.department && allowedDeptsClean.includes(String(a.department || '').toLowerCase().trim().replace(/s$/, '')))
         )
     );
 
@@ -1155,24 +1233,6 @@ const StaffView = ({ user, users = [], exams = [], results = [], departments = [
                         </table>
                     </div>
                 )}
-            </div>
-
-            {/* Question Bank Banner */}
-            <div className="staff-portal-banner">
-                <div className="portal-banner-content">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '0.5rem' }}>
-                        <span className="badge" style={{ background: 'rgba(255,255,255,0.2)', color: 'white' }}>{myDept} Question Portal</span>
-                    </div>
-                    <h2 style={{ margin: '0 0 0.5rem', fontSize: '1.35rem', fontWeight: 800 }}>Manage Question Bank</h2>
-                    <p style={{ margin: 0, color: '#c7d2fe', fontSize: '0.88rem', maxWidth: '520px', lineHeight: 1.5 }}>
-                        Create and curate questions directly for the {myDept} Department Question Bank.
-                    </p>
-                </div>
-                <div className="portal-banner-actions">
-                    <Link to="/staff/questions" className="btn portal-btn-primary">
-                        <BookOpen size={16} /> Open Question Bank
-                    </Link>
-                </div>
             </div>
 
             <style>{`

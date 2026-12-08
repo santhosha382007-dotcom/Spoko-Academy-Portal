@@ -7,19 +7,22 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
+import { isAdminRole, normalizeRole, getStaffDepartments } from '../../utils/security';
 
 const DepartmentAttendance = ({ forcedDepartment = null, embedded = false }) => {
     const { user: currentUser } = useAuth();
     const [searchParams, setSearchParams] = useSearchParams();
 
     // Determine role and department context
-    const rawRole = String(currentUser?.role || '').toLowerCase().trim();
-    const isAdmin = rawRole === 'admin';
-    const isStaff = rawRole === 'staff' || rawRole === 'faculty';
+    const rawRole = normalizeRole(currentUser?.role);
+    const isAdmin = isAdminRole(rawRole);
+    const isStaff = rawRole === 'staff';
+    const staffDepts = getStaffDepartments(currentUser);
 
     // If a department is forced (e.g. from props or query param), use it; otherwise fallback to user's assigned department
     const initialDept = forcedDepartment 
         || searchParams.get('dept') 
+        || staffDepts[0]
         || currentUser?.department 
         || currentUser?.details?.department 
         || 'Railway';
@@ -325,8 +328,8 @@ const DepartmentAttendance = ({ forcedDepartment = null, embedded = false }) => 
                     </div>
 
                     <div className="dept-header-right">
-                        {/* If Admin, allow switching department dynamically */}
-                        {isAdmin && !forcedDepartment && (
+                        {/* If Admin or Multi-Department Staff, allow switching department dynamically */}
+                        {(isAdmin || (isStaff && staffDepts.length > 1)) && !forcedDepartment && (
                             <div className="dept-switch-selector">
                                 <label className="dept-switch-label">Switch Department:</label>
                                 <select 
@@ -337,8 +340,8 @@ const DepartmentAttendance = ({ forcedDepartment = null, embedded = false }) => 
                                     }}
                                     className="dept-select-box"
                                 >
-                                    {departments.map(d => (
-                                        <option key={d.id} value={d.name}>{d.name} Department</option>
+                                    {(isAdmin ? departments.map(d => d.name) : staffDepts).map(dName => (
+                                        <option key={dName} value={dName}>{dName} Department</option>
                                     ))}
                                 </select>
                             </div>

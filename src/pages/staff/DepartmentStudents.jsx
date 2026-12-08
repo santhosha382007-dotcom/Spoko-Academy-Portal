@@ -7,11 +7,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
-import { generateTemporaryPassword } from '../../utils/security';
+import { generateTemporaryPassword, getStaffDepartments } from '../../utils/security';
 
 const DepartmentStudents = () => {
     const { user: currentUser, adminResetPassword } = useAuth();
-    const departmentName = currentUser?.department || currentUser?.details?.department || 'General';
+    const staffDepts = getStaffDepartments(currentUser);
+    const departmentName = staffDepts.length > 0 ? staffDepts.join(', ') : (currentUser?.department || currentUser?.details?.department || 'General');
 
     const [students, setStudents] = useState([]);
     const [attendanceData, setAttendanceData] = useState([]);
@@ -42,17 +43,18 @@ const DepartmentStudents = () => {
                 api.getResults().catch(() => [])
             ]);
 
-            // STRICT ISOLATION: Department staff only sees students in their own department
-            const deptClean = String(departmentName || '').toLowerCase().trim().replace(/s$/, '');
+            // STRICT ISOLATION: Department staff only sees students in their assigned department(s)
+            const allowedDeptsClean = (staffDepts.length > 0 ? staffDepts : [departmentName]).map(d => String(d || '').toLowerCase().trim().replace(/s$/, ''));
             const deptStudents = (allUsers || []).filter(u => {
                 if (u.role !== 'student') return false;
                 const studentDept = String(u.department || u.details?.department || '').toLowerCase().trim().replace(/s$/, '');
                 const studentDepts = Array.isArray(u.departments) ? u.departments.map(d => String(d).toLowerCase().trim().replace(/s$/, '')) : [];
-                return studentDept === deptClean || 
-                       studentDepts.includes(deptClean) ||
-                       (deptClean === 'gd' && studentDept.includes('gd')) || 
-                       (deptClean.includes('gd') && studentDept === 'gd') ||
-                       (studentDept && studentDept === String(departmentName).toLowerCase().trim());
+                return allowedDeptsClean.some(deptClean =>
+                    studentDept === deptClean ||
+                    studentDepts.includes(deptClean) ||
+                    (deptClean === 'gd' && studentDept.includes('gd')) ||
+                    (deptClean.includes('gd') && studentDept === 'gd')
+                );
             });
 
             setStudents(deptStudents);

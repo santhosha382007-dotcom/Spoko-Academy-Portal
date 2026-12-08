@@ -9,11 +9,12 @@ import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import * as XLSX from 'xlsx';
 import { useDropzone } from 'react-dropzone';
-import { hashPassword, generateTemporaryPassword, validatePasswordPolicy } from '../../utils/security';
+import { hashPassword, generateTemporaryPassword, validatePasswordPolicy, isAdminRole, isSuperAdminRole, getStaffDepartments } from '../../utils/security';
 
 const UsersList = () => {
     const { user: currentUser, adminResetPassword } = useAuth();
-    const isAdmin = currentUser?.role === 'admin';
+    const isAdmin = isAdminRole(currentUser?.role);
+    const isSuperAdmin = isSuperAdminRole(currentUser?.role);
 
     const [users, setUsers] = useState([]);
     const [departments, setDepartments] = useState([]);
@@ -34,10 +35,21 @@ const UsersList = () => {
         fullName: '',
         phone: '',
         email: '',
-        department: '',
+        departments: [],
         password: 'staff@123'
     });
     const [isStaffSubmitting, setIsStaffSubmitting] = useState(false);
+
+    // Add Admin Modal State (Super Admin Only)
+    const [showAddAdminModal, setShowAddAdminModal] = useState(false);
+    const [newAdmin, setNewAdmin] = useState({
+        adminId: '',
+        fullName: '',
+        phone: '',
+        email: '',
+        password: generateTemporaryPassword()
+    });
+    const [isAdminSubmitting, setIsAdminSubmitting] = useState(false);
 
     // Add Student Modal State
     const [showAddModal, setShowAddModal] = useState(false);
@@ -48,8 +60,19 @@ const UsersList = () => {
         password: generateTemporaryPassword(),
         email: '',
         department: '',
-        batch: '2026-A',
-        dob: ''
+        batch: 'Batch A',
+        dob: '',
+        aadhaar: '',
+        bloodGroup: '',
+        emergencyContact: '',
+        joiningDate: new Date().toISOString().split('T')[0],
+        totalFees: '',
+        paidFees: '0',
+        caste: '',
+        religion: '',
+        hostelWillingness: 'No',
+        hostelMonthlyFees: '',
+        hostelPaymentStatus: 'Pending'
     });
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -78,6 +101,9 @@ const UsersList = () => {
             ]);
             setUsers(usersData);
             setDepartments(deptsData);
+            if (deptsData.length > 0 && (!newStaff.departments || newStaff.departments.length === 0)) {
+                setNewStaff(prev => ({ ...prev, departments: [deptsData[0].name] }));
+            }
             if (deptsData.length > 0 && !newStudent.department) {
                 setNewStudent(prev => ({ ...prev, department: deptsData[0].name }));
             }
@@ -103,8 +129,19 @@ const UsersList = () => {
                 'Mobile Number': '9876543210',
                 'Email': 'aravind.k@example.com',
                 'Department': departments[0]?.name || 'Railway',
-                'Batch': '2026-A',
+                'Batch': 'Batch A',
                 'Date of Birth': '2002-05-14',
+                'Aadhaar Number': '123456789012',
+                'Blood Group': 'O+',
+                'Emergency Contact Number': '9876543299',
+                'Joining Date': '2026-06-01',
+                'Total Fees': '25000',
+                'Paid Fees': '10000',
+                'Caste': 'OBC',
+                'Religion': 'Hindu',
+                'Hostel Willingness': 'Yes',
+                'Hostel Monthly Fees': '5000',
+                'Hostel Payment Status': 'Paid',
                 'Default Password': 'TempPass@123',
                 'First Login Password Change': 'TRUE',
                 'Account Status': 'Active'
@@ -115,8 +152,19 @@ const UsersList = () => {
                 'Mobile Number': '9876543211',
                 'Email': 'priya.s@example.com',
                 'Department': departments[1]?.name || 'SSC',
-                'Batch': '2026-B',
+                'Batch': 'Batch B',
                 'Date of Birth': '2001-11-20',
+                'Aadhaar Number': '234567890123',
+                'Blood Group': 'A+',
+                'Emergency Contact Number': '9876543288',
+                'Joining Date': '2026-06-05',
+                'Total Fees': '30000',
+                'Paid Fees': '30000',
+                'Caste': 'General',
+                'Religion': 'Hindu',
+                'Hostel Willingness': 'No',
+                'Hostel Monthly Fees': '',
+                'Hostel Payment Status': '',
                 'Default Password': 'TempPass@456',
                 'First Login Password Change': 'TRUE',
                 'Account Status': 'Active'
@@ -127,8 +175,19 @@ const UsersList = () => {
                 'Mobile Number': '9876543212',
                 'Email': 'karthik.r@example.com',
                 'Department': departments[2]?.name || 'GD',
-                'Batch': '2026-A',
+                'Batch': 'Batch A',
                 'Date of Birth': '2003-02-18',
+                'Aadhaar Number': '345678901234',
+                'Blood Group': 'B+',
+                'Emergency Contact Number': '9876543277',
+                'Joining Date': '2026-06-10',
+                'Total Fees': '20000',
+                'Paid Fees': '5000',
+                'Caste': 'SC',
+                'Religion': 'Christian',
+                'Hostel Willingness': 'Yes',
+                'Hostel Monthly Fees': '4500',
+                'Hostel Payment Status': 'Pending',
                 'Default Password': 'TempPass@789',
                 'First Login Password Change': 'TRUE',
                 'Account Status': 'Active'
@@ -169,17 +228,33 @@ const UsersList = () => {
     // -------------------------------------------------------------
     const exportToExcel = () => {
         const studentList = users.filter(u => u.role === 'student');
-        const worksheet = XLSX.utils.json_to_sheet(studentList.map(u => ({
-            'Student ID': u.id,
-            'Student Name': u.name,
-            'Mobile Number': u.phone,
-            'Email': u.details?.email || '',
-            'Department': u.details?.department || 'Unassigned',
-            'Batch': u.details?.batch || '-',
-            'Date of Birth': u.details?.dob || '-',
-            'Must Change Password': u.firstLoginPasswordChange ? 'YES' : 'NO',
-            'Status': u.status || 'active'
-        })));
+        const worksheet = XLSX.utils.json_to_sheet(studentList.map(u => {
+            const total = Number(u.details?.totalFees || 0);
+            const paid = Number(u.details?.paidFees || 0);
+            return {
+                'Student ID': u.id,
+                'Student Name': u.name,
+                'Mobile Number': u.phone,
+                'Email': u.details?.email || '',
+                'Department': u.details?.department || 'Unassigned',
+                'Batch': u.details?.batch || '-',
+                'Date of Birth': u.details?.dob || '-',
+                'Aadhaar Number': u.details?.aadhaar || '-',
+                'Blood Group': u.details?.bloodGroup || '-',
+                'Emergency Contact Number': u.details?.emergencyContact || '-',
+                'Joining Date': u.details?.joiningDate || '-',
+                'Total Fees': total,
+                'Paid Fees': paid,
+                'Pending Fees': Math.max(0, total - paid),
+                'Caste': u.details?.caste || '-',
+                'Religion': u.details?.religion || '-',
+                'Hostel Willingness': u.details?.hostelWillingness || 'No',
+                'Hostel Monthly Fees': u.details?.hostelWillingness === 'Yes' ? (u.details?.hostelMonthlyFees || 0) : '-',
+                'Hostel Payment Status': u.details?.hostelWillingness === 'Yes' ? (u.details?.hostelPaymentStatus || 'Pending') : '-',
+                'Must Change Password': u.firstLoginPasswordChange ? 'YES' : 'NO',
+                'Status': u.status || 'active'
+            };
+        }));
         const workbook = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(workbook, worksheet, "Students");
         XLSX.writeFile(workbook, `Spoko_Academy_Students_${new Date().toISOString().split('T')[0]}.xlsx`);
@@ -233,6 +308,18 @@ const UsersList = () => {
                     const department = String(row['Department'] || '').trim();
                     const batch = String(row['Batch'] || 'General').trim();
                     const dob = String(row['Date of Birth'] || row['DOB'] || '').trim();
+                    const aadhaar = String(row['Aadhaar Number'] || row['Aadhaar'] || '').trim().replace(/\D/g, '');
+                    const bloodGroup = String(row['Blood Group'] || row['BloodGroup'] || '').trim();
+                    const emergencyContact = String(row['Emergency Contact Number'] || row['Emergency Contact'] || row['EmergencyContact'] || '').trim().replace(/\D/g, '');
+                    const joiningDate = String(row['Joining Date'] || row['JoiningDate'] || '').trim();
+                    const totalFees = Number(row['Total Fees'] || row['TotalFees'] || 0) || 0;
+                    const paidFees = Number(row['Paid Fees'] || row['PaidFees'] || 0) || 0;
+                    const caste = String(row['Caste'] || '').trim();
+                    const religion = String(row['Religion'] || '').trim();
+                    const hostelWillingnessRaw = String(row['Hostel Willingness'] || row['Hostel'] || 'No').trim().toLowerCase();
+                    const hostelWillingness = (hostelWillingnessRaw === 'yes' || hostelWillingnessRaw === 'true' || hostelWillingnessRaw === 'y') ? 'Yes' : 'No';
+                    const hostelMonthlyFees = hostelWillingness === 'Yes' ? (Number(row['Hostel Monthly Fees'] || row['HostelMonthlyFees'] || 0) || 0) : 0;
+                    const hostelPaymentStatus = hostelWillingness === 'Yes' ? (String(row['Hostel Payment Status'] || row['HostelPaymentStatus'] || 'Pending').trim() || 'Pending') : '';
                     const defaultPassword = String(row['Default Password'] || row['Password'] || '').trim();
                     const firstLoginChangeRaw = String(row['First Login Password Change'] || row['FirstLoginChange'] || 'TRUE').trim().toUpperCase();
                     const firstLoginChange = firstLoginChangeRaw !== 'FALSE' && firstLoginChangeRaw !== 'NO';
@@ -343,6 +430,17 @@ const UsersList = () => {
                         department,
                         batch,
                         dob,
+                        aadhaar,
+                        bloodGroup,
+                        emergencyContact,
+                        joiningDate,
+                        totalFees,
+                        paidFees,
+                        caste,
+                        religion,
+                        hostelWillingness,
+                        hostelMonthlyFees,
+                        hostelPaymentStatus,
                         defaultPassword,
                         firstLoginChange,
                         accountStatus,
@@ -433,6 +531,17 @@ const UsersList = () => {
                         department: targetDept,
                         batch: r.batch,
                         dob: r.dob,
+                        aadhaar: r.aadhaar || '',
+                        bloodGroup: r.bloodGroup || '',
+                        emergencyContact: r.emergencyContact || '',
+                        joiningDate: r.joiningDate || '',
+                        totalFees: r.totalFees || 0,
+                        paidFees: r.paidFees || 0,
+                        caste: r.caste || '',
+                        religion: r.religion || '',
+                        hostelWillingness: r.hostelWillingness || 'No',
+                        hostelMonthlyFees: r.hostelMonthlyFees || 0,
+                        hostelPaymentStatus: r.hostelPaymentStatus || '',
                         firstLoginPasswordChange: r.firstLoginChange,
                         importedAt: new Date().toISOString()
                     }
@@ -559,8 +668,19 @@ const UsersList = () => {
                     phone: cleanPhone,
                     email: newStudent.email.trim(),
                     department: targetDept,
-                    batch: newStudent.batch || '2026-A',
+                    batch: newStudent.batch || 'Batch A',
                     dob: newStudent.dob || '',
+                    aadhaar: (newStudent.aadhaar || '').trim(),
+                    bloodGroup: newStudent.bloodGroup || '',
+                    emergencyContact: (newStudent.emergencyContact || '').trim(),
+                    joiningDate: newStudent.joiningDate || '',
+                    totalFees: Number(newStudent.totalFees || 0) || 0,
+                    paidFees: Number(newStudent.paidFees || 0) || 0,
+                    caste: (newStudent.caste || '').trim(),
+                    religion: (newStudent.religion || '').trim(),
+                    hostelWillingness: newStudent.hostelWillingness || 'No',
+                    hostelMonthlyFees: newStudent.hostelWillingness === 'Yes' ? (Number(newStudent.hostelMonthlyFees || 0) || 0) : 0,
+                    hostelPaymentStatus: newStudent.hostelWillingness === 'Yes' ? (newStudent.hostelPaymentStatus || 'Pending') : '',
                     avatar: newStudent.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(newStudent.fullName.trim())}&background=random`,
                     firstLoginPasswordChange: true,
                     createdAt: new Date().toISOString()
@@ -590,8 +710,19 @@ const UsersList = () => {
                 password: generateTemporaryPassword(),
                 email: '',
                 department: departments[0]?.name || '',
-                batch: '2026-A',
-                dob: ''
+                batch: 'Batch A',
+                dob: '',
+                aadhaar: '',
+                bloodGroup: '',
+                emergencyContact: '',
+                joiningDate: new Date().toISOString().split('T')[0],
+                totalFees: '',
+                paidFees: '0',
+                caste: '',
+                religion: '',
+                hostelWillingness: 'No',
+                hostelMonthlyFees: '',
+                hostelPaymentStatus: 'Pending'
             });
             await refreshData();
         } catch (err) {
@@ -606,8 +737,17 @@ const UsersList = () => {
         e.preventDefault();
         const cleanPhone = newStaff.phone.trim();
         const cleanName = newStaff.fullName.trim();
-        const cleanDept = newStaff.department || departments[0]?.name || 'Railway';
-        const cleanId = (newStaff.staffId || `staff_${cleanDept.toLowerCase().replace(/[^a-z0-9]/g, '')}_${Date.now().toString().slice(-4)}`).trim();
+        const selectedDepts = Array.isArray(newStaff.departments) && newStaff.departments.length > 0
+            ? [...new Set(newStaff.departments.map(d => String(d).trim()).filter(Boolean))]
+            : (departments[0]?.name ? [departments[0].name] : ['Railway']);
+        const primaryDept = selectedDepts[0];
+        const deptLabel = selectedDepts.join(', ');
+        const cleanId = (newStaff.staffId || `staff_${primaryDept.toLowerCase().replace(/[^a-z0-9]/g, '')}_${Date.now().toString().slice(-4)}`).trim();
+
+        if (selectedDepts.length === 0) {
+            alert("Please select at least one department for the staff member.");
+            return;
+        }
 
         if (!cleanName) {
             alert("Please enter the staff member's full name.");
@@ -645,7 +785,8 @@ const UsersList = () => {
                 name: cleanName,
                 phone: cleanPhone,
                 email: newStaff.email.trim() || `${cleanId}@spoko.edu`,
-                department: cleanDept,
+                department: primaryDept,
+                departments: selectedDepts,
                 password: hashedPassword,
                 role: 'staff',
                 status: 'active',
@@ -655,8 +796,9 @@ const UsersList = () => {
                     fullName: cleanName,
                     phone: cleanPhone,
                     email: newStaff.email.trim() || `${cleanId}@spoko.edu`,
-                    department: cleanDept,
-                    title: `${cleanDept} Department Faculty`,
+                    department: primaryDept,
+                    departments: selectedDepts,
+                    title: `${deptLabel} Department Faculty`,
                     createdAt: new Date().toISOString()
                 }
             };
@@ -667,17 +809,17 @@ const UsersList = () => {
                 eventType: 'STAFF_CREATED',
                 performedBy: currentUser?.name || 'Administrator',
                 userId: cleanId,
-                details: `Admin created department staff "${cleanName}" (${cleanId}) for ${cleanDept} department.`
+                details: `Admin created department staff "${cleanName}" (${cleanId}) for ${deptLabel} department(s).`
             });
 
-            alert(`Staff account "${cleanName}" created successfully for ${cleanDept} Department with password: ${newStaff.password}`);
+            alert(`Staff account "${cleanName}" created successfully for ${deptLabel} with password: ${newStaff.password}`);
             setShowAddStaffModal(false);
             setNewStaff({
                 staffId: '',
                 fullName: '',
                 phone: '',
                 email: '',
-                department: departments[0]?.name || 'Railway',
+                departments: departments[0]?.name ? [departments[0].name] : ['Railway'],
                 password: 'staff@123'
             });
             await refreshData();
@@ -686,6 +828,107 @@ const UsersList = () => {
             alert("Failed to create staff account.");
         } finally {
             setIsStaffSubmitting(false);
+        }
+    };
+
+    const handleCreateAdmin = async (e) => {
+        e.preventDefault();
+        if (!isSuperAdmin) return;
+        const cleanPhone = newAdmin.phone.trim();
+        const cleanName = newAdmin.fullName.trim();
+        const cleanId = (newAdmin.adminId || `admin_${Date.now().toString().slice(-4)}`).trim();
+
+        if (!cleanName) {
+            alert("Please enter the admin's full name.");
+            return;
+        }
+        if (!cleanPhone || cleanPhone.length < 5) {
+            alert("Please enter a valid mobile number or login phone.");
+            return;
+        }
+        if (!newAdmin.password || newAdmin.password.length < 6) {
+            alert("Password must be at least 6 characters.");
+            return;
+        }
+
+        setIsAdminSubmitting(true);
+        try {
+            const allUsers = await api.getUsers();
+            if (allUsers.some(u => String(u.phone).trim().toLowerCase() === cleanPhone.toLowerCase())) {
+                alert("A user already exists with this mobile number / login!");
+                setIsAdminSubmitting(false);
+                return;
+            }
+            if (allUsers.some(u => String(u.id).trim().toLowerCase() === cleanId.toLowerCase())) {
+                alert(`A user already exists with Admin ID "${cleanId}"!`);
+                setIsAdminSubmitting(false);
+                return;
+            }
+
+            const hashedPassword = hashPassword(newAdmin.password);
+            const createdAdmin = {
+                id: cleanId,
+                name: cleanName,
+                phone: cleanPhone,
+                email: newAdmin.email.trim() || `${cleanId}@spoko.edu`,
+                password: hashedPassword,
+                role: 'admin',
+                status: 'active',
+                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanName)}&background=4f46e5&color=fff`,
+                details: {
+                    adminId: cleanId,
+                    fullName: cleanName,
+                    phone: cleanPhone,
+                    email: newAdmin.email.trim() || `${cleanId}@spoko.edu`,
+                    createdBy: currentUser?.id || 'superadmin',
+                    createdAt: new Date().toISOString()
+                }
+            };
+
+            await api.createUser(createdAdmin);
+            await api.createAuditLog({
+                eventType: 'ADMIN_CREATED',
+                performedBy: currentUser?.name || 'Super Admin',
+                userId: cleanId,
+                details: `Super Admin created Admin account "${cleanName}" (${cleanId}).`
+            });
+
+            alert(`Admin account "${cleanName}" created successfully! Password: ${newAdmin.password}`);
+            setShowAddAdminModal(false);
+            setNewAdmin({
+                adminId: '',
+                fullName: '',
+                phone: '',
+                email: '',
+                password: generateTemporaryPassword()
+            });
+            await refreshData();
+        } catch (err) {
+            console.error("Admin creation error:", err);
+            alert("Failed to create admin account.");
+        } finally {
+            setIsAdminSubmitting(false);
+        }
+    };
+
+    const handleDeleteAdmin = async (adminUser) => {
+        if (!isSuperAdmin) return;
+        if (isSuperAdminRole(adminUser.role)) {
+            alert("Super Admin account cannot be deleted.");
+            return;
+        }
+        if (!confirm(`Are you sure you want to delete Admin "${adminUser.name}" (${adminUser.id})?`)) return;
+        try {
+            await api.deleteUser(adminUser.id);
+            await api.createAuditLog({
+                eventType: 'ADMIN_DELETED',
+                performedBy: currentUser?.name || 'Super Admin',
+                userId: adminUser.id,
+                details: `Super Admin deleted Admin account "${adminUser.name}".`
+            });
+            await refreshData();
+        } catch (err) {
+            alert("Failed to delete admin account.");
         }
     };
 
@@ -754,6 +997,18 @@ const UsersList = () => {
                     email: editingStudent.email,
                     department: editingStudent.department,
                     batch: editingStudent.batch,
+                    dob: editingStudent.dob || '',
+                    aadhaar: (editingStudent.aadhaar || '').trim(),
+                    bloodGroup: editingStudent.bloodGroup || '',
+                    emergencyContact: (editingStudent.emergencyContact || '').trim(),
+                    joiningDate: editingStudent.joiningDate || '',
+                    totalFees: Number(editingStudent.totalFees || 0) || 0,
+                    paidFees: Number(editingStudent.paidFees || 0) || 0,
+                    caste: (editingStudent.caste || '').trim(),
+                    religion: (editingStudent.religion || '').trim(),
+                    hostelWillingness: editingStudent.hostelWillingness || 'No',
+                    hostelMonthlyFees: editingStudent.hostelWillingness === 'Yes' ? (Number(editingStudent.hostelMonthlyFees || 0) || 0) : 0,
+                    hostelPaymentStatus: editingStudent.hostelWillingness === 'Yes' ? (editingStudent.hostelPaymentStatus || 'Pending') : '',
                     avatar: editingStudent.avatar
                 }
             };
@@ -833,20 +1088,31 @@ const UsersList = () => {
     });
 
     const filteredStaff = users.filter(u => {
-        if (u.role !== 'staff') return false;
+        if (u.role !== 'staff' && u.role !== 'faculty') return false;
+        const sDepts = getStaffDepartments(u);
 
         const matchesSearch =
             (u.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
             String(u.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
             String(u.phone || '').includes(searchTerm) ||
             String(u.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-            String(u.department || u.details?.department || '').toLowerCase().includes(searchTerm.toLowerCase());
+            sDepts.join(' ').toLowerCase().includes(searchTerm.toLowerCase());
 
-        const sDept = u.department || u.details?.department;
-        const matchesDept = filterDept === 'All' || sDept === filterDept;
+        const matchesDept = filterDept === 'All' || sDepts.includes(filterDept);
         const matchesStatus = filterStatus === 'All' || (u.status || 'active').toLowerCase() === filterStatus.toLowerCase();
 
         return matchesSearch && matchesDept && matchesStatus;
+    });
+
+    const filteredAdmins = users.filter(u => {
+        if (!isAdminRole(u.role)) return false;
+        const matchesSearch =
+            (u.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+            String(u.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+            String(u.phone || '').includes(searchTerm) ||
+            String(u.email || '').toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesStatus = filterStatus === 'All' || (u.status || 'active').toLowerCase() === filterStatus.toLowerCase();
+        return matchesSearch && matchesStatus;
     });
 
     const indexOfLastUser = currentPage * usersPerPage;
@@ -856,6 +1122,9 @@ const UsersList = () => {
 
     const currentStaff = filteredStaff.slice(indexOfFirstUser, indexOfLastUser);
     const staffTotalPages = Math.ceil(filteredStaff.length / usersPerPage) || 1;
+
+    const currentAdmins = filteredAdmins.slice(indexOfFirstUser, indexOfLastUser);
+    const adminTotalPages = Math.ceil(filteredAdmins.length / usersPerPage) || 1;
 
     const validRowsCount = parsedRows.filter(r => r.isValid && (!r.isConflict || allowOverwrite)).length;
     const errorRowsCount = parsedRows.filter(r => !r.isValid).length;
@@ -871,12 +1140,14 @@ const UsersList = () => {
                     </Link>
                     <div>
                         <h1 style={{ fontSize: '1.8rem', fontWeight: 800, margin: 0 }}>
-                            {activeTab === 'students' ? 'Student Management' : 'Department Staff Management'}
+                            {activeTab === 'students' ? 'Student Management' : activeTab === 'staff' ? 'Department Staff Management' : 'Admin Management'}
                         </h1>
                         <p style={{ margin: '0.25rem 0 0', color: '#64748b', fontSize: '0.88rem' }}>
                             {activeTab === 'students' 
-                                ? 'Single creation, Excel bulk onboarding, password administration, and departmental assignments.' 
-                                : 'Manage department faculty logins, credentials, and departmental question bank access.'}
+                                ? 'Single creation, Excel bulk onboarding, fees & hostel tracking, and departmental assignments.' 
+                                : activeTab === 'staff'
+                                ? 'Manage department faculty logins, credentials, and multi-department assignments.'
+                                : 'Super Admin control center to create, manage, and control administrator accounts.'}
                         </p>
                     </div>
                 </div>
@@ -911,7 +1182,7 @@ const UsersList = () => {
                             onClick={() => {
                                 setNewStaff(prev => ({
                                     ...prev,
-                                    department: departments[0]?.name || 'Railway',
+                                    departments: departments[0]?.name ? [departments[0].name] : ['Railway'],
                                     password: 'staff@123'
                                 }));
                                 setShowAddStaffModal(true);
@@ -920,6 +1191,25 @@ const UsersList = () => {
                             style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#7c3aed', color: 'white', fontWeight: 700 }}
                         >
                             <UserPlus size={16} /> Add Department Staff
+                        </button>
+                    )}
+
+                    {isSuperAdmin && activeTab === 'admins' && (
+                        <button
+                            onClick={() => {
+                                setNewAdmin({
+                                    adminId: '',
+                                    fullName: '',
+                                    phone: '',
+                                    email: '',
+                                    password: generateTemporaryPassword()
+                                });
+                                setShowAddAdminModal(true);
+                            }}
+                            className="btn btn-primary btn-sm"
+                            style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#4f46e5', color: 'white', fontWeight: 700 }}
+                        >
+                            <Shield size={16} /> Create Admin
                         </button>
                     )}
                 </div>
@@ -963,8 +1253,29 @@ const UsersList = () => {
                         transition: 'all 0.15s ease'
                     }}
                 >
-                    <UserCheck size={17} /> Department Staff ({users.filter(u => u.role === 'staff').length})
+                    <UserCheck size={17} /> Department Staff ({users.filter(u => u.role === 'staff' || u.role === 'faculty').length})
                 </button>
+                {isSuperAdmin && (
+                    <button
+                        onClick={() => { setActiveTab('admins'); setCurrentPage(1); }}
+                        style={{
+                            padding: '0.6rem 1.25rem',
+                            borderRadius: '10px',
+                            fontWeight: 700,
+                            fontSize: '0.92rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            border: 'none',
+                            background: activeTab === 'admins' ? '#4f46e5' : '#f1f5f9',
+                            color: activeTab === 'admins' ? 'white' : '#475569',
+                            transition: 'all 0.15s ease'
+                        }}
+                    >
+                        <Shield size={17} /> Admins ({users.filter(u => isAdminRole(u.role)).length})
+                    </button>
+                )}
             </div>
 
             {/* Dropzone Banner for Bulk Import (Students Tab Only) */}
@@ -1061,6 +1372,7 @@ const UsersList = () => {
                             <tr>
                                 <th>Student Details</th>
                                 <th>Department & Batch</th>
+                                <th>Fees (Paid / Pending)</th>
                                 <th>First-Login Password</th>
                                 <th>Account Status</th>
                                 <th style={{ textAlign: 'right', paddingRight: '1.25rem' }}>Actions</th>
@@ -1068,10 +1380,13 @@ const UsersList = () => {
                         </thead>
                         <tbody>
                             {isLoading ? (
-                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem' }}><Loader className="spin" /> Loading students...</td></tr>
+                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '3rem' }}><Loader className="spin" /> Loading students...</td></tr>
                             ) : currentUsers.length === 0 ? (
-                                <tr><td colSpan="5" style={{ textAlign: 'center', padding: '3rem', color: '#64748b' }}>No students found matching filters.</td></tr>
+                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: '#64748b' }}>No students found matching filters.</td></tr>
                             ) : currentUsers.map(student => {
+                                const totalFees = Number(student.details?.totalFees || 0);
+                                const paidFees = Number(student.details?.paidFees || 0);
+                                const pendingFees = Math.max(0, totalFees - paidFees);
                                 const cleanBaseId = String(student.details?.studentId || student.studentId || student.id).split('_')[0];
                                 const isDualDeptStudent = users.filter(u => 
                                     u.role === 'student' && 
@@ -1104,6 +1419,17 @@ const UsersList = () => {
                                         <td>
                                             <div style={{ fontWeight: 600 }}>{student.department || student.details?.department || 'Unassigned'}</div>
                                             <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Batch: {student.details?.batch || '-'}</div>
+                                        </td>
+                                        <td>
+                                            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#0f172a' }}>
+                                                Total: ₹{totalFees.toLocaleString('en-IN')}
+                                            </div>
+                                            <div style={{ fontSize: '0.75rem', color: '#059669', fontWeight: 600 }}>
+                                                Paid: ₹{paidFees.toLocaleString('en-IN')}
+                                            </div>
+                                            <div style={{ fontSize: '0.75rem', color: pendingFees > 0 ? '#dc2626' : '#64748b', fontWeight: 700 }}>
+                                                Pending: ₹{pendingFees.toLocaleString('en-IN')}
+                                            </div>
                                         </td>
                                     <td>
                                         {student.firstLoginPasswordChange ? (
@@ -1139,7 +1465,19 @@ const UsersList = () => {
                                                     phone: student.phone,
                                                     email: student.details?.email || '',
                                                     department: student.details?.department || departments[0]?.name || '',
-                                                    batch: student.details?.batch || '2026-A',
+                                                    batch: student.details?.batch || 'Batch A',
+                                                    dob: student.details?.dob || '',
+                                                    aadhaar: student.details?.aadhaar || '',
+                                                    bloodGroup: student.details?.bloodGroup || '',
+                                                    emergencyContact: student.details?.emergencyContact || '',
+                                                    joiningDate: student.details?.joiningDate || '',
+                                                    totalFees: student.details?.totalFees ?? '',
+                                                    paidFees: student.details?.paidFees ?? '0',
+                                                    caste: student.details?.caste || '',
+                                                    religion: student.details?.religion || '',
+                                                    hostelWillingness: student.details?.hostelWillingness || 'No',
+                                                    hostelMonthlyFees: student.details?.hostelMonthlyFees ?? '',
+                                                    hostelPaymentStatus: student.details?.hostelPaymentStatus || 'Pending',
                                                     status: student.status || 'active',
                                                     avatar: student.avatar || student.details?.avatar || '',
                                                     details: student.details || {}
@@ -1225,9 +1563,13 @@ const UsersList = () => {
                                         </div>
                                     </td>
                                     <td>
-                                        <span className="badge badge-primary" style={{ fontWeight: 700, fontSize: '0.85rem' }}>
-                                            {staff.department || staff.details?.department || 'General'}
-                                        </span>
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                                            {(getStaffDepartments(staff).length > 0 ? getStaffDepartments(staff) : ['General']).map(dept => (
+                                                <span key={dept} className="badge badge-primary" style={{ fontWeight: 700, fontSize: '0.78rem' }}>
+                                                    {dept}
+                                                </span>
+                                            ))}
+                                        </div>
                                     </td>
                                     <td>
                                         <div style={{ fontWeight: 700, color: '#334155' }}>ID: {staff.id}</div>
@@ -1279,14 +1621,111 @@ const UsersList = () => {
                 </div>
             )}
 
+            {/* Admins Table (Super Admin Only) */}
+            {isSuperAdmin && activeTab === 'admins' && (
+                <div className="card table-responsive-wrapper" style={{ padding: 0, overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%', maxWidth: '100%' }}>
+                    <table className="data-table" style={{ minWidth: '820px', width: '100%' }}>
+                        <thead>
+                            <tr>
+                                <th>Admin User</th>
+                                <th>Role</th>
+                                <th>Login Credentials (ID / Phone)</th>
+                                <th>Email</th>
+                                <th>Status</th>
+                                <th style={{ textAlign: 'right', paddingRight: '1.25rem' }}>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {isLoading ? (
+                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '3rem' }}><Loader className="spin" /> Loading admins...</td></tr>
+                            ) : currentAdmins.length === 0 ? (
+                                <tr><td colSpan="6" style={{ textAlign: 'center', padding: '3rem', color: '#64748b' }}>No admin accounts found.</td></tr>
+                            ) : currentAdmins.map(adminUser => {
+                                const isTargetSuper = isSuperAdminRole(adminUser.role);
+                                return (
+                                    <tr key={adminUser.id}>
+                                        <td>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                                                <img
+                                                    src={adminUser.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(adminUser.name || 'Admin')}&background=4f46e5&color=fff`}
+                                                    alt={adminUser.name}
+                                                    style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }}
+                                                />
+                                                <div style={{ fontWeight: 700, color: '#0f172a' }}>{adminUser.name}</div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span className="badge" style={{
+                                                background: isTargetSuper ? '#fef3c7' : '#e0e7ff',
+                                                color: isTargetSuper ? '#b45309' : '#4338ca',
+                                                fontWeight: 700
+                                            }}>
+                                                {isTargetSuper ? 'SUPER ADMIN' : 'ADMIN'}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div style={{ fontWeight: 700, color: '#334155' }}>ID: {adminUser.id}</div>
+                                            <div style={{ fontSize: '0.78rem', color: '#64748b' }}>📱 {adminUser.phone}</div>
+                                        </td>
+                                        <td>
+                                            <span style={{ fontSize: '0.85rem', color: '#475569' }}>
+                                                {adminUser.email || adminUser.details?.email || '—'}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span className={`status-dot ${(adminUser.status || 'active').toLowerCase()}`}></span>
+                                            <span style={{ textTransform: 'capitalize', fontWeight: 600, fontSize: '0.85rem' }}>
+                                                {adminUser.status || 'active'}
+                                            </span>
+                                        </td>
+                                        <td style={{ textAlign: 'right', paddingRight: '1.25rem' }}>
+                                            <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
+                                                <button
+                                                    onClick={() => initiatePasswordReset(adminUser)}
+                                                    className="btn-icon-sm"
+                                                    title="Reset Admin Password"
+                                                    style={{ color: '#7c3aed', background: '#f5f3ff' }}
+                                                >
+                                                    <KeyRound size={16} />
+                                                </button>
+                                                {!isTargetSuper && (
+                                                    <>
+                                                        <button
+                                                            onClick={() => handleToggleStatus(adminUser)}
+                                                            className="btn-icon-sm"
+                                                            title={adminUser.status === 'blocked' ? "Activate Admin" : "Block Admin"}
+                                                            style={{ color: adminUser.status === 'blocked' ? '#10b981' : '#f59e0b', background: '#fffbeb' }}
+                                                        >
+                                                            <Ban size={16} />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleDeleteAdmin(adminUser)}
+                                                            className="btn-icon-sm"
+                                                            title="Delete Admin Account"
+                                                            style={{ color: '#ef4444', background: '#fef2f2' }}
+                                                        >
+                                                            <Trash2 size={16} />
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+
             {/* Pagination */}
-            {((activeTab === 'students' ? totalPages : staffTotalPages) > 1) && (
+            {((activeTab === 'students' ? totalPages : activeTab === 'staff' ? staffTotalPages : adminTotalPages) > 1) && (
                 <div style={{ display: 'flex', justifyContent: 'center', gap: '0.5rem', marginTop: '2rem' }}>
                     <button disabled={currentPage === 1} onClick={() => setCurrentPage(p => p - 1)} className="btn btn-outline btn-sm">Prev</button>
-                    {[...Array(activeTab === 'students' ? totalPages : staffTotalPages)].map((_, i) => (
+                    {[...Array(activeTab === 'students' ? totalPages : activeTab === 'staff' ? staffTotalPages : adminTotalPages)].map((_, i) => (
                         <button key={i} onClick={() => setCurrentPage(i + 1)} className={`btn btn-sm ${currentPage === i + 1 ? 'btn-primary' : 'btn-outline'}`}>{i + 1}</button>
                     ))}
-                    <button disabled={currentPage === (activeTab === 'students' ? totalPages : staffTotalPages)} onClick={() => setCurrentPage(p => p + 1)} className="btn btn-outline btn-sm">Next</button>
+                    <button disabled={currentPage === (activeTab === 'students' ? totalPages : activeTab === 'staff' ? staffTotalPages : adminTotalPages)} onClick={() => setCurrentPage(p => p + 1)} className="btn btn-outline btn-sm">Next</button>
                 </div>
             )}
 
@@ -1413,14 +1852,181 @@ const UsersList = () => {
                                     </select>
                                 </div>
                                 <div>
-                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Batch</label>
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. 2026-A"
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Batch *</label>
+                                    <select
+                                        required
                                         value={newStudent.batch}
                                         onChange={(e) => setNewStudent({ ...newStudent, batch: e.target.value })}
                                         style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    >
+                                        <option value="Batch A">Batch A</option>
+                                        <option value="Batch B">Batch B</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Date of Birth</label>
+                                    <input
+                                        type="date"
+                                        value={newStudent.dob}
+                                        onChange={(e) => setNewStudent({ ...newStudent, dob: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
                                     />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Joining Date</label>
+                                    <input
+                                        type="date"
+                                        value={newStudent.joiningDate}
+                                        onChange={(e) => setNewStudent({ ...newStudent, joiningDate: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Aadhaar Number</label>
+                                    <input
+                                        type="text"
+                                        maxLength={12}
+                                        placeholder="12-digit Aadhaar"
+                                        value={newStudent.aadhaar}
+                                        onChange={(e) => setNewStudent({ ...newStudent, aadhaar: e.target.value.replace(/\D/g, '') })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Blood Group</label>
+                                    <select
+                                        value={newStudent.bloodGroup}
+                                        onChange={(e) => setNewStudent({ ...newStudent, bloodGroup: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    >
+                                        <option value="">Select Blood Group</option>
+                                        {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map(bg => (
+                                            <option key={bg} value={bg}>{bg}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Emergency Contact Number</label>
+                                    <input
+                                        type="tel"
+                                        maxLength={10}
+                                        placeholder="10-digit emergency no."
+                                        value={newStudent.emergencyContact}
+                                        onChange={(e) => setNewStudent({ ...newStudent, emergencyContact: e.target.value.replace(/\D/g, '') })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Caste (Admin Only)</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. OBC / General / SC / ST"
+                                        value={newStudent.caste}
+                                        onChange={(e) => setNewStudent({ ...newStudent, caste: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Religion (Admin Only)</label>
+                                    <input
+                                        type="text"
+                                        placeholder="e.g. Hindu / Muslim / Christian"
+                                        value={newStudent.religion}
+                                        onChange={(e) => setNewStudent({ ...newStudent, religion: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Hostel Willingness</label>
+                                    <select
+                                        value={newStudent.hostelWillingness}
+                                        onChange={(e) => setNewStudent({ ...newStudent, hostelWillingness: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    >
+                                        <option value="No">No</option>
+                                        <option value="Yes">Yes</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {newStudent.hostelWillingness === 'Yes' && (
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', padding: '0.85rem', background: '#f5f3ff', borderRadius: '12px', border: '1px solid #ddd6fe' }}>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Hostel Monthly Fees (₹) *</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            required
+                                            placeholder="e.g. 5000"
+                                            value={newStudent.hostelMonthlyFees}
+                                            onChange={(e) => setNewStudent({ ...newStudent, hostelMonthlyFees: e.target.value })}
+                                            style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none', background: '#fff' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Hostel Payment Status</label>
+                                        <select
+                                            value={newStudent.hostelPaymentStatus}
+                                            onChange={(e) => setNewStudent({ ...newStudent, hostelPaymentStatus: e.target.value })}
+                                            style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none', background: '#fff' }}
+                                        >
+                                            <option value="Pending">Pending</option>
+                                            <option value="Paid">Paid</option>
+                                            <option value="Partial">Partial</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Fees Details (Admin & Super Admin Only) */}
+                            <div style={{ padding: '0.85rem', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.6rem' }}>
+                                    Tuition Fees Details (Admin & Super Admin Only)
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem' }}>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.25rem' }}>Total Fees Allotted (₹)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            placeholder="e.g. 25000"
+                                            value={newStudent.totalFees}
+                                            onChange={(e) => setNewStudent({ ...newStudent, totalFees: e.target.value })}
+                                            style={{ width: '100%', padding: '0.65rem', borderRadius: '10px', border: '1.5px solid #e2e8f0', outline: 'none', background: '#fff' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.25rem' }}>Paid Fees (₹)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            placeholder="0"
+                                            value={newStudent.paidFees}
+                                            onChange={(e) => setNewStudent({ ...newStudent, paidFees: e.target.value })}
+                                            style={{ width: '100%', padding: '0.65rem', borderRadius: '10px', border: '1.5px solid #e2e8f0', outline: 'none', background: '#fff' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.25rem' }}>Pending Fees (₹)</label>
+                                        <input
+                                            type="text"
+                                            disabled
+                                            value={`₹${Math.max(0, (Number(newStudent.totalFees || 0) - Number(newStudent.paidFees || 0))).toLocaleString('en-IN')}`}
+                                            style={{ width: '100%', padding: '0.65rem', borderRadius: '10px', border: '1.5px solid #e2e8f0', background: '#f1f5f9', fontWeight: 700, color: '#dc2626' }}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
@@ -1492,33 +2098,54 @@ const UsersList = () => {
 
                         <form onSubmit={handleCreateStaff} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                             <div>
-                                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Assigned Department *</label>
-                                <select
-                                    required
-                                    value={newStaff.department}
-                                    onChange={(e) => {
-                                        const dept = e.target.value;
-                                        setNewStaff(prev => ({
-                                            ...prev,
-                                            department: dept,
-                                            staffId: prev.staffId ? prev.staffId : `staff_${dept.toLowerCase().replace(/[^a-z0-9]/g, '')}`
-                                        }));
-                                    }}
-                                    style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
-                                >
-                                    {departments.map(d => (
-                                        <option key={d.id} value={d.name}>{d.name} ({d.code || 'Dept'})</option>
-                                    ))}
-                                    {departments.length === 0 && (
-                                        <>
-                                            <option value="Railway">Railway</option>
-                                            <option value="SSC">SSC</option>
-                                            <option value="GD">GD</option>
-                                            <option value="TNPSC">TNPSC</option>
-                                            <option value="TNUSRB">TNUSRB</option>
-                                        </>
-                                    )}
-                                </select>
+                                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.4rem' }}>
+                                    Assigned Departments * <span style={{ fontWeight: 500, color: '#64748b' }}>(Select multiple departments)</span>
+                                </label>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', background: '#f8fafc' }}>
+                                    {(departments.length > 0 ? departments.map(d => d.name) : ['Railway', 'SSC', 'GD', 'TNPSC', 'TNUSRB']).map(deptName => {
+                                        const isSelected = (newStaff.departments || []).includes(deptName);
+                                        return (
+                                            <button
+                                                key={deptName}
+                                                type="button"
+                                                onClick={() => {
+                                                    setNewStaff(prev => {
+                                                        const current = prev.departments || [];
+                                                        const nextDepts = isSelected
+                                                            ? current.filter(d => d !== deptName)
+                                                            : [...current, deptName];
+                                                        return {
+                                                            ...prev,
+                                                            departments: nextDepts,
+                                                            staffId: prev.staffId || (nextDepts[0] ? `staff_${nextDepts[0].toLowerCase().replace(/[^a-z0-9]/g, '')}` : '')
+                                                        };
+                                                    });
+                                                }}
+                                                style={{
+                                                    padding: '0.45rem 0.85rem',
+                                                    borderRadius: '99px',
+                                                    border: isSelected ? '1.5px solid #7c3aed' : '1.5px solid #cbd5e1',
+                                                    background: isSelected ? '#7c3aed' : '#fff',
+                                                    color: isSelected ? '#fff' : '#334155',
+                                                    fontWeight: 700,
+                                                    fontSize: '0.82rem',
+                                                    cursor: 'pointer',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '6px'
+                                                }}
+                                            >
+                                                {isSelected && <Check size={14} />}
+                                                {deptName}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                {(newStaff.departments || []).length > 0 && (
+                                    <div style={{ fontSize: '0.75rem', color: '#7c3aed', fontWeight: 600, marginTop: '0.3rem' }}>
+                                        Selected ({newStaff.departments.length}): {newStaff.departments.join(', ')}
+                                    </div>
+                                )}
                             </div>
 
                             <div>
@@ -1875,6 +2502,109 @@ const UsersList = () => {
             {/* ------------------------------------------------------------- */}
             {/* Modal 4: Edit Student Details                                 */}
             {/* ------------------------------------------------------------- */}
+            {/* ------------------------------------------------------------- */}
+            {/* Modal: Create Admin (Super Admin Only)                        */}
+            {/* ------------------------------------------------------------- */}
+            {isSuperAdmin && showAddAdminModal && (
+                <div className="modal-overlay animate-fade-in" style={{
+                    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+                    backdropFilter: 'blur(4px)', padding: '1rem'
+                }}>
+                    <div style={{
+                        width: '100%', maxWidth: '480px', padding: '2rem',
+                        borderRadius: '24px', background: '#fff', boxShadow: '0 25px 50px rgba(0,0,0,0.15)',
+                        maxHeight: '90vh', overflowY: 'auto'
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800 }}>Create Admin Account</h2>
+                                <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.8rem' }}>Super Admin privilege: provision a new institutional administrator</p>
+                            </div>
+                            <button type="button" onClick={() => setShowAddAdminModal(false)} style={{ border: 'none', background: '#f1f5f9', borderRadius: '50%', padding: '8px', cursor: 'pointer' }}>
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleCreateAdmin} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Full Name *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="e.g. Rajesh Admin"
+                                    value={newAdmin.fullName}
+                                    onChange={(e) => setNewAdmin({ ...newAdmin, fullName: e.target.value })}
+                                    style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                />
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Admin ID / Username *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="e.g. admin_rajesh"
+                                        value={newAdmin.adminId}
+                                        onChange={(e) => setNewAdmin({ ...newAdmin, adminId: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Mobile / Login Phone *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="e.g. 9876543210"
+                                        value={newAdmin.phone}
+                                        onChange={(e) => setNewAdmin({ ...newAdmin, phone: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Email Address</label>
+                                <input
+                                    type="email"
+                                    placeholder="admin@spoko.edu"
+                                    value={newAdmin.email}
+                                    onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
+                                    style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                />
+                            </div>
+                            <div>
+                                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Password *</label>
+                                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={newAdmin.password}
+                                        onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })}
+                                        style={{ flex: 1, padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none', fontWeight: 600 }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setNewAdmin({ ...newAdmin, password: generateTemporaryPassword() })}
+                                        className="btn btn-outline btn-sm"
+                                        style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                                    >
+                                        <RefreshCw size={14} /> Randomize
+                                    </button>
+                                </div>
+                            </div>
+                            <div style={{ display: 'flex', gap: '0.75rem', marginTop: '0.5rem' }}>
+                                <button type="button" onClick={() => setShowAddAdminModal(false)} className="btn btn-outline" style={{ flex: 1 }}>
+                                    Cancel
+                                </button>
+                                <button type="submit" className="btn btn-primary" style={{ flex: 1, background: '#4f46e5' }} disabled={isAdminSubmitting}>
+                                    {isAdminSubmitting ? 'Creating...' : 'Create Admin'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
             {editingStudent && (
                 <div style={{
                     position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
@@ -1882,8 +2612,9 @@ const UsersList = () => {
                     backdropFilter: 'blur(4px)', padding: '1rem'
                 }}>
                     <div style={{
-                        width: '100%', maxWidth: '480px', padding: '2rem',
-                        borderRadius: '24px', background: '#fff', boxShadow: '0 25px 50px rgba(0,0,0,0.15)'
+                        width: '100%', maxWidth: '540px', padding: '2rem',
+                        borderRadius: '24px', background: '#fff', boxShadow: '0 25px 50px rgba(0,0,0,0.15)',
+                        maxHeight: '90vh', overflowY: 'auto'
                     }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
                             <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800 }}>Edit Student Details</h2>
@@ -1976,12 +2707,174 @@ const UsersList = () => {
                                 </div>
                                 <div>
                                     <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Batch</label>
-                                    <input
-                                        type="text"
+                                    <select
                                         value={editingStudent.batch}
                                         onChange={(e) => setEditingStudent({ ...editingStudent, batch: e.target.value })}
                                         style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    >
+                                        <option value="Batch A">Batch A</option>
+                                        <option value="Batch B">Batch B</option>
+                                        {editingStudent.batch && editingStudent.batch !== 'Batch A' && editingStudent.batch !== 'Batch B' && (
+                                            <option value={editingStudent.batch}>{editingStudent.batch}</option>
+                                        )}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Date of Birth</label>
+                                    <input
+                                        type="date"
+                                        value={editingStudent.dob || ''}
+                                        onChange={(e) => setEditingStudent({ ...editingStudent, dob: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
                                     />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Joining Date</label>
+                                    <input
+                                        type="date"
+                                        value={editingStudent.joiningDate || ''}
+                                        onChange={(e) => setEditingStudent({ ...editingStudent, joiningDate: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Aadhaar Number</label>
+                                    <input
+                                        type="text"
+                                        maxLength={12}
+                                        value={editingStudent.aadhaar || ''}
+                                        onChange={(e) => setEditingStudent({ ...editingStudent, aadhaar: e.target.value.replace(/\D/g, '') })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Blood Group</label>
+                                    <select
+                                        value={editingStudent.bloodGroup || ''}
+                                        onChange={(e) => setEditingStudent({ ...editingStudent, bloodGroup: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    >
+                                        <option value="">Select Blood Group</option>
+                                        {['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'].map(bg => (
+                                            <option key={bg} value={bg}>{bg}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Emergency Contact</label>
+                                    <input
+                                        type="tel"
+                                        maxLength={10}
+                                        value={editingStudent.emergencyContact || ''}
+                                        onChange={(e) => setEditingStudent({ ...editingStudent, emergencyContact: e.target.value.replace(/\D/g, '') })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Caste (Admin Only)</label>
+                                    <input
+                                        type="text"
+                                        value={editingStudent.caste || ''}
+                                        onChange={(e) => setEditingStudent({ ...editingStudent, caste: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Religion (Admin Only)</label>
+                                    <input
+                                        type="text"
+                                        value={editingStudent.religion || ''}
+                                        onChange={(e) => setEditingStudent({ ...editingStudent, religion: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    />
+                                </div>
+                                <div>
+                                    <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Hostel Willingness</label>
+                                    <select
+                                        value={editingStudent.hostelWillingness || 'No'}
+                                        onChange={(e) => setEditingStudent({ ...editingStudent, hostelWillingness: e.target.value })}
+                                        style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none' }}
+                                    >
+                                        <option value="No">No</option>
+                                        <option value="Yes">Yes</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {editingStudent.hostelWillingness === 'Yes' && (
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', padding: '0.85rem', background: '#f5f3ff', borderRadius: '12px', border: '1px solid #ddd6fe' }}>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Hostel Monthly Fees (₹)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={editingStudent.hostelMonthlyFees ?? ''}
+                                            onChange={(e) => setEditingStudent({ ...editingStudent, hostelMonthlyFees: e.target.value })}
+                                            style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none', background: '#fff' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Hostel Payment Status</label>
+                                        <select
+                                            value={editingStudent.hostelPaymentStatus || 'Pending'}
+                                            onChange={(e) => setEditingStudent({ ...editingStudent, hostelPaymentStatus: e.target.value })}
+                                            style={{ width: '100%', padding: '0.75rem', borderRadius: '12px', border: '1.5px solid #e2e8f0', outline: 'none', background: '#fff' }}
+                                        >
+                                            <option value="Pending">Pending</option>
+                                            <option value="Paid">Paid</option>
+                                            <option value="Partial">Partial</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Fees Details (Editable by Admin & Super Admin) */}
+                            <div style={{ padding: '0.85rem', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+                                <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.6rem' }}>
+                                    Tuition Fees Details (Admin & Super Admin Only)
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem' }}>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.25rem' }}>Total Fees (₹)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={editingStudent.totalFees ?? ''}
+                                            onChange={(e) => setEditingStudent({ ...editingStudent, totalFees: e.target.value })}
+                                            style={{ width: '100%', padding: '0.65rem', borderRadius: '10px', border: '1.5px solid #e2e8f0', outline: 'none', background: '#fff' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.25rem' }}>Paid Fees (₹)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            value={editingStudent.paidFees ?? '0'}
+                                            onChange={(e) => setEditingStudent({ ...editingStudent, paidFees: e.target.value })}
+                                            style={{ width: '100%', padding: '0.65rem', borderRadius: '10px', border: '1.5px solid #e2e8f0', outline: 'none', background: '#fff' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '0.25rem' }}>Pending Fees (₹)</label>
+                                        <input
+                                            type="text"
+                                            disabled
+                                            value={`₹${Math.max(0, (Number(editingStudent.totalFees || 0) - Number(editingStudent.paidFees || 0))).toLocaleString('en-IN')}`}
+                                            style={{ width: '100%', padding: '0.65rem', borderRadius: '10px', border: '1.5px solid #e2e8f0', background: '#f1f5f9', fontWeight: 700, color: '#dc2626' }}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 

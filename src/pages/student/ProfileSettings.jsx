@@ -1,9 +1,11 @@
 import React, { useState, useRef } from 'react';
 import { User, Mail, Phone, Lock, Camera, Save, Shield, BellRing, Eye, EyeOff, CheckCircle2, AlertCircle, Loader } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { isAdminRole } from '../../utils/security';
 
 const ProfileSettings = () => {
     const { user, updateUserProfile, changePassword } = useAuth();
+    const isAdmin = isAdminRole(user?.role);
     const isStudent = String(user?.role || '').toLowerCase() === 'student';
     
     // Active navigation tab: 'general' | 'security' | 'notifications'
@@ -314,6 +316,71 @@ const ProfileSettings = () => {
                                             title="Assigned by Academic Administration"
                                         />
                                     </div>
+                                    {isStudent && (
+                                        <>
+                                            <div className="input-group-premium">
+                                                <label><Shield size={14} /> Aadhaar Number</label>
+                                                <input
+                                                    type="text"
+                                                    value={user?.details?.aadhaar || 'Not Provided'}
+                                                    disabled
+                                                    title="Managed by Administration"
+                                                />
+                                            </div>
+                                            <div className="input-group-premium">
+                                                <label><Shield size={14} /> Blood Group</label>
+                                                <input
+                                                    type="text"
+                                                    value={user?.details?.bloodGroup || 'Not Provided'}
+                                                    disabled
+                                                    title="Managed by Administration"
+                                                />
+                                            </div>
+                                            <div className="input-group-premium">
+                                                <label><Phone size={14} /> Emergency Contact Number (Locked)</label>
+                                                <input
+                                                    type="text"
+                                                    value={user?.details?.emergencyContact || 'Not Provided'}
+                                                    disabled
+                                                    title="Emergency contact cannot be edited by student"
+                                                />
+                                            </div>
+                                            <div className="input-group-premium">
+                                                <label><Shield size={14} /> Joining Date</label>
+                                                <input
+                                                    type="text"
+                                                    value={user?.details?.joiningDate || 'Not Provided'}
+                                                    disabled
+                                                    title="Managed by Administration"
+                                                />
+                                            </div>
+                                            <div className="input-group-premium">
+                                                <label><Shield size={14} /> Hostel Facility</label>
+                                                <input
+                                                    type="text"
+                                                    value={
+                                                        user?.details?.hostelWillingness === 'Yes'
+                                                            ? `Yes • ₹${Number(user?.details?.hostelMonthlyFees || 0).toLocaleString('en-IN')}/mo (${user?.details?.hostelPaymentStatus || 'Pending'})`
+                                                            : 'No'
+                                                    }
+                                                    disabled
+                                                    title="Managed by Administration"
+                                                />
+                                            </div>
+                                        </>
+                                    )}
+                                    {isAdmin && user?.role === 'student' && (
+                                        <>
+                                            <div className="input-group-premium">
+                                                <label>Caste (Admin Only)</label>
+                                                <input type="text" value={user?.details?.caste || '-'} disabled />
+                                            </div>
+                                            <div className="input-group-premium">
+                                                <label>Religion (Admin Only)</label>
+                                                <input type="text" value={user?.details?.religion || '-'} disabled />
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
 
                                 {isEditing && (

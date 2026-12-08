@@ -91,3 +91,39 @@ export const validatePasswordPolicy = (password) => {
     }
     return { valid: true, message: 'Password meets policy.' };
 };
+
+/**
+ * Normalizes user role strings (e.g., faculty -> staff, superadmin -> super_admin).
+ */
+export const normalizeRole = (role) => {
+    const r = String(role || '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+    if (r === 'faculty') return 'staff';
+    if (r === 'superadmin' || r === 'super_admin') return 'super_admin';
+    return r || 'student';
+};
+
+/**
+ * Returns true if the role has administrative privileges (admin or super_admin).
+ */
+export const isAdminRole = (role) => {
+    const r = normalizeRole(role);
+    return r === 'admin' || r === 'super_admin';
+};
+
+/**
+ * Returns true only for super_admin.
+ */
+export const isSuperAdminRole = (role) => normalizeRole(role) === 'super_admin';
+
+/**
+ * Returns deduplicated list of departments assigned to a staff/user record.
+ */
+export const getStaffDepartments = (userObj) => {
+    if (!userObj) return [];
+    const depts = [];
+    if (Array.isArray(userObj.departments)) depts.push(...userObj.departments);
+    if (Array.isArray(userObj.details?.departments)) depts.push(...userObj.details.departments);
+    if (userObj.department) depts.push(userObj.department);
+    if (userObj.details?.department) depts.push(userObj.details.department);
+    return [...new Set(depts.map(d => String(d).trim()).filter(Boolean))];
+};

@@ -11,13 +11,14 @@ import logo from '../assets/logo.png';
 import ForcePasswordChangeModal from './ForcePasswordChangeModal';
 import SimVerificationModal from './SimVerificationModal';
 import { isWindowsPlatform, isMobilePlatform } from '../utils/platform';
+import { isAdminRole, isSuperAdminRole, normalizeRole, getStaffDepartments } from '../utils/security';
 
 const getPageTitle = (pathname) => {
     switch (pathname) {
         case '/':
             return { title: 'Dashboard Overview', subtitle: 'Academic & Institutional Command Center' };
         case '/admin/users':
-            return { title: 'Student Directory', subtitle: 'Student enrollment and credentials management' };
+            return { title: 'Directory', subtitle: 'Student, staff, and admin directory management' };
         case '/admin/departments':
             return { title: 'Academic Departments', subtitle: 'Institutional courses, sections, and subjects' };
         case '/admin/attendance':
@@ -63,10 +64,12 @@ const Layout = ({ children }) => {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
-    const rawRole = String(user?.role || '').toLowerCase().trim();
-    const isAdmin = rawRole === 'admin';
-    const isStaff = rawRole === 'staff' || rawRole === 'faculty';
+    const rawRole = normalizeRole(user?.role);
+    const isAdmin = isAdminRole(rawRole);
+    const isSuperAdmin = isSuperAdminRole(rawRole);
+    const isStaff = rawRole === 'staff';
     const isStudent = !isAdmin && !isStaff;
+    const staffDeptsLabel = isStaff ? (getStaffDepartments(user).join(', ') || 'Dept') : '';
     const isWindows = isWindowsPlatform();
     const isMobile = isMobilePlatform();
 
@@ -166,9 +169,9 @@ const Layout = ({ children }) => {
                     {isAdmin && (
                         <>
                             <div className="nav-group-label">{(!isCollapsed || isMobileMenuOpen) ? 'Administration' : '•'}</div>
-                            <Link to="/admin/users" className={`sidebar-nav-item ${isActive('/admin/users') ? 'active' : ''}`} title="Students">
+                            <Link to="/admin/users" className={`sidebar-nav-item ${isActive('/admin/users') ? 'active' : ''}`} title="Directory">
                                 <Users size={19} className="nav-item-icon" />
-                                {(!isCollapsed || isMobileMenuOpen) && <span className="nav-item-text">Students Directory</span>}
+                                {(!isCollapsed || isMobileMenuOpen) && <span className="nav-item-text">Directory</span>}
                             </Link>
                             <Link to="/admin/departments" className={`sidebar-nav-item ${isActive('/admin/departments') ? 'active' : ''}`} title="Departments">
                                 <Building2 size={19} className="nav-item-icon" />
@@ -187,10 +190,6 @@ const Layout = ({ children }) => {
                             <Link to="/admin/create-exam" className={`sidebar-nav-item ${isActive('/admin/create-exam') ? 'active' : ''}`} title="Manage Exams">
                                 <PlusCircle size={19} className="nav-item-icon" />
                                 {(!isCollapsed || isMobileMenuOpen) && <span className="nav-item-text">Create & Manage Exams</span>}
-                            </Link>
-                            <Link to="/admin/questions" className={`sidebar-nav-item ${isActive('/admin/questions') ? 'active' : ''}`} title="Question Bank">
-                                <ClipboardList size={19} className="nav-item-icon" />
-                                {(!isCollapsed || isMobileMenuOpen) && <span className="nav-item-text">Question Bank</span>}
                             </Link>
                             <Link to="/admin/results" className={`sidebar-nav-item ${isActive('/admin/results') ? 'active' : ''}`} title="Results">
                                 <BarChart2 size={19} className="nav-item-icon" />
@@ -245,7 +244,7 @@ const Layout = ({ children }) => {
 
                     {isStaff && (
                         <>
-                            <div className="nav-group-label">{(!isCollapsed || isMobileMenuOpen) ? `${user?.department || 'Dept'} Faculty` : '•'}</div>
+                            <div className="nav-group-label">{(!isCollapsed || isMobileMenuOpen) ? `${staffDeptsLabel} Faculty` : '•'}</div>
                             <Link to="/staff/students" className={`sidebar-nav-item ${isActive('/staff/students') ? 'active' : ''}`} title="Department Students">
                                 <Users size={19} className="nav-item-icon" />
                                 {(!isCollapsed || isMobileMenuOpen) && <span className="nav-item-text">Department Students</span>}
@@ -257,10 +256,6 @@ const Layout = ({ children }) => {
                             <Link to="/staff/leave" className={`sidebar-nav-item ${isActive('/staff/leave') ? 'active' : ''}`} title="Leave Approvals">
                                 <CalendarCheck size={19} className="nav-item-icon" />
                                 {(!isCollapsed || isMobileMenuOpen) && <span className="nav-item-text">Leave Endorsements</span>}
-                            </Link>
-                            <Link to="/staff/questions" className={`sidebar-nav-item ${isActive('/staff/questions') ? 'active' : ''}`} title="Question Bank">
-                                <BookOpen size={19} className="nav-item-icon" />
-                                {(!isCollapsed || isMobileMenuOpen) && <span className="nav-item-text">Question Bank</span>}
                             </Link>
                             <Link to="/staff/results" className={`sidebar-nav-item ${isActive('/staff/results') ? 'active' : ''}`} title="Student Results">
                                 <BarChart2 size={19} className="nav-item-icon" />
@@ -282,7 +277,7 @@ const Layout = ({ children }) => {
                         {(!isCollapsed || isMobileMenuOpen) && (
                             <div className="sidebar-user-meta">
                                 <span className="meta-name">{user?.name || 'User'}</span>
-                                <span className="meta-role">{isStaff ? `${user?.department || 'Dept'} Faculty` : (user?.role || 'User')}</span>
+                                <span className="meta-role">{isStaff ? `${staffDeptsLabel} Faculty` : (isSuperAdmin ? 'Super Admin' : (user?.role || 'User'))}</span>
                             </div>
                         )}
                         <button 
@@ -331,7 +326,7 @@ const Layout = ({ children }) => {
                                 <img src={user?.avatar || logo} alt={user?.name} className="profile-pill-avatar" />
                                 <div className="profile-pill-text hide-on-mobile">
                                     <span className="profile-pill-name">{user?.name || 'User'}</span>
-                                    <span className="profile-pill-role">{isStaff ? `${user?.department || 'Dept'} Faculty` : (user?.role || 'User')}</span>
+                                    <span className="profile-pill-role">{isStaff ? `${staffDeptsLabel} Faculty` : (isSuperAdmin ? 'Super Admin' : (user?.role || 'User'))}</span>
                                 </div>
                             </button>
 
@@ -341,7 +336,7 @@ const Layout = ({ children }) => {
                                         <p className="dropdown-name">{user?.name || 'User'}</p>
                                         <p className="dropdown-email">{user?.details?.email || `${user?.id}@spokoacademy.edu`}</p>
                                         <span className={`badge ${isAdmin ? 'badge-primary' : isStaff ? 'badge-warning' : 'badge-success'}`}>
-                                            {isStaff ? `${(user?.department || '').toUpperCase()} FACULTY` : (user?.role ? user.role.toUpperCase() : 'USER')}
+                                            {isStaff ? `${staffDeptsLabel.toUpperCase()} FACULTY` : (isSuperAdmin ? 'SUPER ADMIN' : (user?.role ? user.role.toUpperCase() : 'USER'))}
                                         </span>
                                     </div>
                                     <div className="dropdown-divider" />
@@ -404,9 +399,9 @@ const Layout = ({ children }) => {
                                 <CalendarCheck size={20} />
                                 <span>Attendance</span>
                             </Link>
-                            <Link to="/staff/questions" className={`bottom-bar-link ${isActive('/staff/questions') ? 'active' : ''}`}>
-                                <BookOpen size={20} />
-                                <span>Questions</span>
+                            <Link to="/staff/results" className={`bottom-bar-link ${isActive('/staff/results') ? 'active' : ''}`}>
+                                <BarChart2 size={20} />
+                                <span>Results</span>
                             </Link>
                             <button 
                                 className="bottom-bar-link"

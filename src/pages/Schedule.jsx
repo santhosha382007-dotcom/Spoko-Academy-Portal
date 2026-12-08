@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../services/api';
+import { isAdminRole } from '../utils/security';
 import {
     Plus,
     Edit2,
@@ -64,7 +65,7 @@ const Schedule = () => {
         }
     };
 
-    const isAdmin = user.role === 'admin';
+    const isAdmin = isAdminRole(user?.role);
     const userDept = user.department || user.details?.department;
 
     const canEdit = () => isAdmin;

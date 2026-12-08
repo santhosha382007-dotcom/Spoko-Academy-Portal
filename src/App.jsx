@@ -1,6 +1,7 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { normalizeRole } from './utils/security';
 import LandingPage from './components/LandingPage';
 import Layout from './components/Layout';
 
@@ -46,11 +47,14 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
         return <Navigate to="/login" replace />;
     }
 
-    const rawRole = String(user.role || '').toLowerCase().trim();
-    const effectiveRole = rawRole === 'faculty' ? 'staff' : (rawRole || 'student');
-    const normalizedAllowed = allowedRoles?.map(r => String(r).toLowerCase().trim()) || [];
+    const effectiveRole = normalizeRole(user.role);
+    const normalizedAllowed = allowedRoles?.map(r => normalizeRole(r)) || [];
 
-    if (allowedRoles && !normalizedAllowed.includes(effectiveRole)) {
+    const hasAccess = !allowedRoles ||
+        normalizedAllowed.includes(effectiveRole) ||
+        (effectiveRole === 'super_admin' && normalizedAllowed.includes('admin'));
+
+    if (!hasAccess) {
         return (
             <Layout>
                 <div style={{ padding: '3rem 1.5rem', textAlign: 'center' }}>

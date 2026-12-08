@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../services/api';
-import { verifyPassword, hashPassword, validatePasswordPolicy, generateTemporaryPassword } from '../utils/security';
+import { verifyPassword, hashPassword, validatePasswordPolicy, generateTemporaryPassword, normalizeRole } from '../utils/security';
 import { isWindowsPlatform } from '../utils/platform';
 
 const AuthContext = createContext();
@@ -15,8 +15,7 @@ export const AuthProvider = ({ children }) => {
             if (!stored) return null;
             const parsed = JSON.parse(stored);
             if (parsed && parsed.role) {
-                const r = String(parsed.role).toLowerCase().trim();
-                parsed.role = (r === 'faculty') ? 'staff' : r;
+                parsed.role = normalizeRole(parsed.role);
             }
             return parsed;
         } catch (e) {
@@ -32,18 +31,20 @@ export const AuthProvider = ({ children }) => {
             try {
                 const users = await api.getUsers();
                 if (users.length === 0) {
-                    const placeholderAdmin = {
-                        id: 'admin',
-                        name: 'Administrator',
-                        phone: 'admin',
-                        password: hashPassword('admin'),
-                        role: 'admin',
+                    const superAdminUser = {
+                        id: 'Gokul@spoko',
+                        name: 'Gokul',
+                        phone: 'Gokul@spoko',
+                        email: 'gokul@spoko.edu',
+                        password: hashPassword('Spoko@2020'),
+                        role: 'super_admin',
                         status: 'active',
-                        avatar: 'https://ui-avatars.com/api/?name=Admin&background=6366f1&color=fff',
-                        details: {}
+                        avatar: 'https://ui-avatars.com/api/?name=Gokul&background=4f46e5&color=fff',
+                        details: { title: 'Super Administrator' }
                     };
-                    await api.createUser(placeholderAdmin);
-                } else if (user) {
+                    await api.createUser(superAdminUser).catch(() => {});
+                }
+                if (user) {
                     // Invalidate stale local storage sessions if user was removed
                     const exists = users.find(u => 
                         (user.id && String(u.id).toLowerCase() === String(user.id).toLowerCase()) || 
@@ -57,7 +58,7 @@ export const AuthProvider = ({ children }) => {
                             ...user, 
                             status: exists.status, 
                             firstLoginPasswordChange: exists.firstLoginPasswordChange,
-                            role: String(exists.role || user.role || 'student').toLowerCase().trim()
+                            role: normalizeRole(exists.role || user.role || 'student')
                         };
                         setUser(updated);
                         localStorage.setItem('spoko_user', JSON.stringify(updated));
@@ -241,8 +242,7 @@ export const AuthProvider = ({ children }) => {
                 candidate.details?.firstLoginPasswordChange === true
             );
 
-            const rawRole = String(candidate.role || 'student').toLowerCase().trim();
-            const normalizedRole = (rawRole === 'faculty') ? 'staff' : rawRole;
+            const normalizedRole = normalizeRole(candidate.role || 'student');
 
             // Collect all enrolled departments if candidate is a student in multiple departments (up to 2)
             const enrolledDepts = Array.from(new Set(
