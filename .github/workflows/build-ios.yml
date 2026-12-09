@@ -1,0 +1,54 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app & sync iOS
+        env:
+          VITE_API_URL: https://spoko-academy-portal-2.onrender.com
+        run: |
+          npm run build
+          npx cap sync ios
+
+      - name: Build unsigned iOS archive
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/App.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+      - name: Package IPA
+        run: |
+          mkdir -p build/Payload
+          cp -r build/App.xcarchive/Products/Applications/App.app build/Payload/
+          cd build
+          zip -r ../Spoko_Academy_Portal.ipa Payload
+
+      - name: Upload Spoko_Academy_Portal.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spoko_Academy_Portal-ipa
+          path: Spoko_Academy_Portal.ipa
