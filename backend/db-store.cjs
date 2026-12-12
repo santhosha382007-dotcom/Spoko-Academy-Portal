@@ -2,6 +2,34 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Pool } = require('pg');
+const { MongoClient, ServerApiVersion } = require('mongodb');
+
+// Load .env from backend/ or project root if not already set in environment
+function loadEnvFiles() {
+    const candidates = [
+        path.join(__dirname, '.env'),
+        path.join(__dirname, '..', '.env'),
+    ];
+    for (const envPath of candidates) {
+        if (!fs.existsSync(envPath)) continue;
+        const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+        for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith('#')) continue;
+            const eqIdx = trimmed.indexOf('=');
+            if (eqIdx === -1) continue;
+            const key = trimmed.slice(0, eqIdx).trim();
+            let val = trimmed.slice(eqIdx + 1).trim();
+            if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+                val = val.slice(1, -1);
+            }
+            if (process.env[key] === undefined) {
+                process.env[key] = val;
+            }
+        }
+    }
+}
+loadEnvFiles();
 
 const dbPath =
     process.env.DB_PATH ||
@@ -30,9 +58,59 @@ const DEFAULT_COLLECTIONS = [
     'question_import_batches',
 ];
 
-const usePostgres = Boolean(process.env.DATABASE_URL);
+const useMongo = Boolean(process.env.MONGODB_URI);
+const usePostgres = !useMongo && Boolean(process.env.DATABASE_URL);
 let pool = null;
+let mongoClient = null;
+let mongoDb = null;
 let initialized = false;
+
+function extractDbNameFromUri(uri) {
+    if (!uri) return null;
+    try {
+        const afterHost = uri.split('@').pop() || '';
+        const slashIdx = afterHost.indexOf('/');
+        if (slashIdx === -1) return null;
+        const dbPart = afterHost.slice(slashIdx + 1).split('?')[0].trim();
+        return dbPart || null;
+    } catch {
+        return null;
+    }
+}
+
+async function getMongoDb() {
+    if (!useMongo) return null;
+    if (!mongoClient) {
+        mongoClient = new MongoClient(process.env.MONGODB_URI, {
+            serverApi: {
+                version: ServerApiVersion.v1,
+                strict: true,
+                deprecationErrors: true,
+            },
+            maxPoolSize: 10,
+            serverSelectionTimeoutMS: 10000,
+        });
+        await mongoClient.connect();
+        const dbName = process.env.MONGODB_DB_NAME || extractDbNameFromUri(process.env.MONGODB_URI) || 'spoko_portal';
+        mongoDb = mongoClient.db(dbName);
+    }
+    return mongoDb;
+}
+
+function stripMongoId(doc) {
+    if (!doc || typeof doc !== 'object') return doc;
+    const { _id, ...rest } = doc;
+    return rest;
+}
+
+function buildIdFilter(id) {
+    const strId = String(id);
+    const numId = Number(strId);
+    if (strId.trim() !== '' && !Number.isNaN(numId) && String(numId) === strId) {
+        return { $or: [{ id: strId }, { id: numId }] };
+    }
+    return { id: strId };
+}
 
 function getPool() {
     if (!usePostgres) return null;
@@ -83,9 +161,48 @@ function generateId() {
 
 async function initDb() {
     if (initialized) return;
-    if (!usePostgres) {
+    if (!useMongo && !usePostgres) {
         initialized = true;
         console.log(`[DB] Using local JSON file store: ${dbPath}`);
+        return;
+    }
+
+    if (useMongo) {
+        const db = await getMongoDb();
+        await db.command({ ping: 1 });
+
+        const existingCols = await db.listCollections().toArray();
+        const existingNames = new Set(existingCols.map((c) => c.name));
+
+        let totalDocs = 0;
+        for (const col of DEFAULT_COLLECTIONS) {
+            if (existingNames.has(col)) {
+                totalDocs += await db.collection(col).countDocuments();
+            }
+        }
+
+        if (totalDocs === 0) {
+            const seedData = readJsonFile();
+            let inserted = 0;
+            for (const [collection, items] of Object.entries(seedData)) {
+                if (!Array.isArray(items) || items.length === 0) continue;
+                const docs = items
+                    .filter((item) => item && typeof item === 'object')
+                    .map((item) => {
+                        const id = item.id !== undefined && item.id !== null ? item.id : generateId();
+                        return { ...item, id };
+                    });
+                if (docs.length > 0) {
+                    await db.collection(collection).insertMany(docs);
+                    inserted += docs.length;
+                }
+            }
+            console.log(`[DB] MongoDB Atlas (${db.databaseName}) initialized and auto-seeded ${inserted} records from ${path.basename(dbPath)}`);
+        } else {
+            console.log(`[DB] Connected to MongoDB Atlas (${db.databaseName}, ${totalDocs} existing records)`);
+        }
+
+        initialized = true;
         return;
     }
 
@@ -150,6 +267,19 @@ async function getAllCollections() {
         data[col] = [];
     }
 
+    if (useMongo) {
+        await initDb();
+        const db = await getMongoDb();
+        const cols = await db.listCollections().toArray();
+        const colNames = new Set([...DEFAULT_COLLECTIONS, ...cols.map((c) => c.name)]);
+        await Promise.all(
+            Array.from(colNames).map(async (col) => {
+                data[col] = await db.collection(col).find({}, { projection: { _id: 0 } }).toArray();
+            })
+        );
+        return data;
+    }
+
     if (!usePostgres) {
         const raw = readJsonFile();
         return { ...data, ...raw };
@@ -167,6 +297,31 @@ async function getAllCollections() {
 }
 
 async function saveAllCollections(data) {
+    if (useMongo) {
+        await initDb();
+        const db = await getMongoDb();
+        try {
+            for (const [collection, items] of Object.entries(data)) {
+                if (!Array.isArray(items)) continue;
+                const col = db.collection(collection);
+                await col.deleteMany({});
+                const docs = items
+                    .filter((item) => item && typeof item === 'object')
+                    .map((item) => {
+                        const id = item.id !== undefined && item.id !== null ? item.id : generateId();
+                        return { ...item, id };
+                    });
+                if (docs.length > 0) {
+                    await col.insertMany(docs);
+                }
+            }
+            return true;
+        } catch (err) {
+            console.error('[MONGODB SAVE ERROR]', err);
+            return false;
+        }
+    }
+
     if (!usePostgres) {
         return writeJsonFile(data);
     }
@@ -202,6 +357,12 @@ async function saveAllCollections(data) {
 }
 
 async function getCollection(collection) {
+    if (useMongo) {
+        await initDb();
+        const db = await getMongoDb();
+        return await db.collection(collection).find({}, { projection: { _id: 0 } }).toArray();
+    }
+
     if (!usePostgres) {
         const raw = readJsonFile();
         return Array.isArray(raw[collection]) ? raw[collection] : [];
@@ -217,6 +378,13 @@ async function getCollection(collection) {
 
 async function getById(collection, id) {
     const strId = String(id);
+    if (useMongo) {
+        await initDb();
+        const db = await getMongoDb();
+        const doc = await db.collection(collection).findOne(buildIdFilter(id), { projection: { _id: 0 } });
+        return doc || null;
+    }
+
     if (!usePostgres) {
         const items = await getCollection(collection);
         return items.find((item) => String(item.id) === strId) || null;
@@ -233,6 +401,13 @@ async function getById(collection, id) {
 async function createItem(collection, body) {
     const id = body.id !== undefined && body.id !== null && String(body.id).trim() !== '' ? body.id : generateId();
     const record = { ...body, id };
+
+    if (useMongo) {
+        await initDb();
+        const db = await getMongoDb();
+        await db.collection(collection).insertOne({ ...record });
+        return stripMongoId(record);
+    }
 
     if (!usePostgres) {
         const raw = readJsonFile();
@@ -257,6 +432,13 @@ async function replaceItem(collection, id, body) {
     const existing = await getById(collection, strId);
     const preservedId = existing ? existing.id : id;
     const record = { ...body, id: preservedId };
+
+    if (useMongo) {
+        await initDb();
+        const db = await getMongoDb();
+        await db.collection(collection).replaceOne(buildIdFilter(strId), { ...record }, { upsert: true });
+        return stripMongoId(record);
+    }
 
     if (!usePostgres) {
         const raw = readJsonFile();
@@ -288,6 +470,13 @@ async function patchItem(collection, id, body) {
 
     const updated = { ...existing, ...body, id: existing.id };
 
+    if (useMongo) {
+        await initDb();
+        const db = await getMongoDb();
+        await db.collection(collection).replaceOne(buildIdFilter(strId), { ...updated }, { upsert: true });
+        return stripMongoId(updated);
+    }
+
     if (!usePostgres) {
         const raw = readJsonFile();
         const items = Array.isArray(raw[collection]) ? raw[collection] : [];
@@ -311,6 +500,13 @@ async function patchItem(collection, id, body) {
 
 async function deleteItem(collection, id) {
     const strId = String(id);
+    if (useMongo) {
+        await initDb();
+        const db = await getMongoDb();
+        const res = await db.collection(collection).deleteOne(buildIdFilter(id));
+        return res.deletedCount > 0;
+    }
+
     if (!usePostgres) {
         const raw = readJsonFile();
         if (!Array.isArray(raw[collection])) return false;
@@ -330,6 +526,18 @@ async function deleteItem(collection, id) {
 }
 
 async function getHealthStats() {
+    if (useMongo) {
+        await initDb();
+        const db = await getMongoDb();
+        const totalUsers = await db.collection('users').countDocuments();
+        return {
+            engine: 'mongodb-atlas',
+            status: 'connected',
+            database: db.databaseName,
+            totalUsers,
+        };
+    }
+
     if (!usePostgres) {
         const raw = readJsonFile();
         return {
@@ -353,6 +561,7 @@ async function getHealthStats() {
 
 module.exports = {
     DEFAULT_COLLECTIONS,
+    useMongo,
     usePostgres,
     initDb,
     getAllCollections,

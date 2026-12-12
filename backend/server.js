@@ -25,7 +25,7 @@ server.get(['/', '/health'], async (req, res) => {
         database = await dbStore.getHealthStats();
     } catch (e) {
         database = {
-            engine: dbStore.usePostgres ? 'postgresql' : 'json-file',
+            engine: dbStore.useMongo ? 'mongodb-atlas' : dbStore.usePostgres ? 'postgresql' : 'json-file',
             status: 'error: ' + e.message,
             totalUsers: 0
         };
@@ -191,7 +191,7 @@ dbStore
             console.log(`=======================================================`);
             console.log(` • Port:         ${port}`);
             console.log(` • Host:         0.0.0.0`);
-            console.log(` • Database:     ${dbStore.usePostgres ? 'PostgreSQL (DATABASE_URL)' : 'Local db.json'}`);
+            console.log(` • Database:     ${dbStore.useMongo ? 'MongoDB Atlas (MONGODB_URI)' : dbStore.usePostgres ? 'PostgreSQL (DATABASE_URL)' : 'Local db.json'}`);
             console.log(` • Health Check: http://0.0.0.0:${port}/health`);
             console.log(`=======================================================`);
         });
